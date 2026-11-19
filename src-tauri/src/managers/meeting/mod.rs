@@ -19,6 +19,7 @@ mod transcript;
 
 pub use records::{
     Meeting, MeetingDetails, MeetingKind, MeetingRecords, MeetingStartOptions, MeetingTopic,
+    SummaryModel,
 };
 pub use transcript::Turn;
 
@@ -197,8 +198,10 @@ impl MeetingManager {
             you: &strings.meeting_speaker_you,
             others: &strings.meeting_speaker_others,
         });
+        let model = self.records.summary_model()?;
         let text = summary::summarize(
             &claude,
+            model,
             &prompt,
             &summary::meeting_input(&meeting, topic.as_deref()),
         )?;
@@ -735,8 +738,8 @@ fn remove_previous_note(path: &Path) {
 }
 
 /// Checks that Claude Code at `claude` runs and is signed in.
-pub fn check_claude(claude: &Path) -> Result<()> {
-    summary::check(claude)
+pub fn check_claude(claude: &Path, model: SummaryModel) -> Result<()> {
+    summary::check(claude, model)
 }
 
 /// Summarises the meeting just transcribed as `file_name`, if summaries are

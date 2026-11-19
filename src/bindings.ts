@@ -1193,6 +1193,14 @@ async setClaudePath(path: string | null) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async setSummaryModel(model: SummaryModel) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_summary_model", { model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * Checks that Claude Code runs and is signed in, with a one-word request.
  */
@@ -1779,13 +1787,29 @@ export type StreamTextEvent = { committed: string; tentative: string }
  */
 export type StreamWorkKind = "transcribing" | "polishing"
 /**
+ * Which Claude writes summaries. Each alias always means its latest model.
+ */
+export type SummaryModel = 
+/**
+ * Careful with long and misheard transcripts.
+ */
+"sonnet" | 
+/**
+ * Faster, and uses less of the subscription.
+ */
+"haiku" | 
+/**
+ * The most thorough, and uses the most of the subscription.
+ */
+"opus"
+/**
  * How summaries are set up.
  */
 export type SummarySettings = { 
 /**
  * Summarise each meeting once it is transcribed.
  */
-auto: boolean; 
+auto: boolean; model: SummaryModel; 
 /**
  * The Claude Code the user chose, if they chose one.
  */

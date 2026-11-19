@@ -532,7 +532,14 @@
         "checkOk": "Claude Code funktioniert und ist angemeldet.",
         "checkHelp": "Ist Claude Code nicht angemeldet: Terminal öffnen, claude eintippen, Enter drücken und mit /login anmelden. Danach erneut testen.",
         "privacy": "Nur der Text des Transkripts und die Details des Meetings gehen an Anthropic, nie das Audio. Claude bekommt keine Werkzeuge und kann nur Text schreiben.",
-        "saveFailed": "Speichern fehlgeschlagen: {{error}}"
+        "saveFailed": "Speichern fehlgeschlagen: {{error}}",
+        "model": "Modell",
+        "modelDescription": "Jedes Modell meint immer seine neueste Version.",
+        "models": {
+          "sonnet": "Sonnet: genau (empfohlen)",
+          "haiku": "Haiku: schneller, spart Kontingent",
+          "opus": "Opus: am gründlichsten, braucht am meisten"
+        }
       }
     },
     "models": {

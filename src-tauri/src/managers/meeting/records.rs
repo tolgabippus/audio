@@ -42,8 +42,41 @@ const LAST_KIND_KEY: &str = "last_kind";
 const LAST_TOPIC_KEY: &str = "last_topic_id";
 const AUTO_SUMMARY_KEY: &str = "auto_summary";
 const CLAUDE_PATH_KEY: &str = "claude_path";
+const SUMMARY_MODEL_KEY: &str = "summary_model";
 
 const MS_PER_SECOND: i64 = 1000;
+
+/// Which Claude writes summaries. Each alias always means its latest model.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SummaryModel {
+    /// Careful with long and misheard transcripts.
+    #[default]
+    Sonnet,
+    /// Faster, and uses less of the subscription.
+    Haiku,
+    /// The most thorough, and uses the most of the subscription.
+    Opus,
+}
+
+impl SummaryModel {
+    /// What `claude --model` calls it.
+    pub fn alias(self) -> &'static str {
+        match self {
+            Self::Sonnet => "sonnet",
+            Self::Haiku => "haiku",
+            Self::Opus => "opus",
+        }
+    }
+
+    fn parse(value: &str) -> Self {
+        match value {
+            "haiku" => Self::Haiku,
+            "opus" => Self::Opus,
+            _ => Self::Sonnet,
+        }
+    }
+}
 
 /// Where a meeting took place, which decides what is recorded.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -290,6 +323,17 @@ impl MeetingRecords {
             CLAUDE_PATH_KEY,
             path.map(|p| p.to_string_lossy().into_owned()),
         )
+    }
+
+    pub fn summary_model(&self) -> Result<SummaryModel> {
+        Ok(self
+            .setting(SUMMARY_MODEL_KEY)?
+            .map(|m| SummaryModel::parse(&m))
+            .unwrap_or_default())
+    }
+
+    pub fn set_summary_model(&self, model: SummaryModel) -> Result<()> {
+        self.set_setting(SUMMARY_MODEL_KEY, Some(model.alias().to_string()))
     }
 
     pub fn remove_by_file_name(&self, file_name: &str) -> Result<()> {
@@ -711,6 +755,21 @@ mod tests {
             records.claude_path().unwrap(),
             Some(PathBuf::from("/usr/local/bin/claude"))
         );
+    }
+
+    #[test]
+    fn summaries_use_sonnet_until_another_model_is_chosen() {
+        let (_dir, records) = records();
+        assert_eq!(records.summary_model().unwrap(), SummaryModel::Sonnet);
+        for model in [
+            SummaryModel::Haiku,
+            SummaryModel::Opus,
+            SummaryModel::Sonnet,
+        ] {
+            records.set_summary_model(model).unwrap();
+            assert_eq!(records.summary_model().unwrap(), model);
+        }
+        assert_eq!(SummaryModel::parse("from_the_future"), SummaryModel::Sonnet);
     }
 
     #[test]

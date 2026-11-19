@@ -7,7 +7,7 @@ use tauri::{AppHandle, State};
 use crate::managers::history::HistoryEntry;
 use crate::managers::meeting::{
     self, Meeting, MeetingDetails, MeetingManager, MeetingStartOptions, MeetingState, MeetingTopic,
-    Turn,
+    SummaryModel, Turn,
 };
 
 fn text<T>(result: anyhow::Result<T>) -> Result<T, String> {
@@ -203,6 +203,7 @@ pub fn get_summarizing_meetings(meetings: State<'_, Arc<MeetingManager>>) -> Vec
 pub struct SummarySettings {
     /// Summarise each meeting once it is transcribed.
     pub auto: bool,
+    pub model: SummaryModel,
     /// The Claude Code the user chose, if they chose one.
     pub claude_path: Option<String>,
     /// The Claude Code summaries would use now, if there is one.
@@ -220,6 +221,7 @@ pub async fn get_summary_settings(
         let records = meetings.records();
         Ok(SummarySettings {
             auto: records.auto_summary()?,
+            model: records.summary_model()?,
             claude_path: records
                 .claude_path()?
                 .map(|p| p.to_string_lossy().into_owned()),
@@ -238,6 +240,15 @@ pub fn set_auto_summary(
     enabled: bool,
 ) -> Result<(), String> {
     text(meetings.records().set_auto_summary(enabled))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_summary_model(
+    meetings: State<'_, Arc<MeetingManager>>,
+    model: SummaryModel,
+) -> Result<(), String> {
+    text(meetings.records().set_summary_model(model))
 }
 
 /// Chooses the Claude Code to use; `None` finds it again.
@@ -263,7 +274,7 @@ pub async fn check_claude(meetings: State<'_, Arc<MeetingManager>>) -> Result<()
         let claude = meetings
             .claude()
             .ok_or_else(|| anyhow::anyhow!("Claude Code wasn't found"))?;
-        meeting::check_claude(&claude)
+        meeting::check_claude(&claude, meetings.records().summary_model()?)
     })
     .await
     .map_err(|e| e.to_string())?

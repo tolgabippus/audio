@@ -837,6 +837,7 @@ pub fn run(cli_args: CliArgs) {
             commands::meeting::get_summary_settings,
             commands::meeting::set_auto_summary,
             commands::meeting::set_claude_path,
+            commands::meeting::set_summary_model,
             commands::meeting::check_claude,
             commands::history::update_history_limit,
             commands::history::update_recording_retention_period,

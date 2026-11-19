@@ -12,10 +12,8 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::records::Meeting;
+use super::records::{Meeting, SummaryModel};
 
-/// Fast and good at summaries; the alias always means the latest one.
-const MODEL: &str = "sonnet";
 /// A long meeting's summary can take a few minutes.
 const SUMMARY_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(2 * 60);
@@ -86,9 +84,15 @@ pub fn meeting_input(meeting: &Meeting, topic: Option<&str>) -> String {
 }
 
 /// Summarises with Claude Code at `claude`.
-pub fn summarize(claude: &Path, system_prompt: &str, input: &str) -> Result<String> {
+pub fn summarize(
+    claude: &Path,
+    model: SummaryModel,
+    system_prompt: &str,
+    input: &str,
+) -> Result<String> {
     let summary = run_claude(
         claude,
+        model,
         system_prompt,
         "Summarise this meeting.",
         input,
@@ -101,9 +105,10 @@ pub fn summarize(claude: &Path, system_prompt: &str, input: &str) -> Result<Stri
 }
 
 /// Asks Claude Code for a one-word answer: whether it runs and is signed in.
-pub fn check(claude: &Path) -> Result<()> {
+pub fn check(claude: &Path, model: SummaryModel) -> Result<()> {
     run_claude(
         claude,
+        model,
         "Answer with the single word OK.",
         "Are you there?",
         "",
@@ -114,6 +119,7 @@ pub fn check(claude: &Path) -> Result<()> {
 
 fn run_claude(
     claude: &Path,
+    model: SummaryModel,
     system_prompt: &str,
     prompt: &str,
     input: &str,
@@ -121,7 +127,7 @@ fn run_claude(
 ) -> Result<String> {
     let mut command = Command::new(claude);
     command
-        .args(["-p", "--model", MODEL, "--tools", ""])
+        .args(["-p", "--model", model.alias(), "--tools", ""])
         .args(["--strict-mcp-config", "--setting-sources", ""])
         .args(["--no-session-persistence", "--disable-slash-commands"])
         .arg("--system-prompt")

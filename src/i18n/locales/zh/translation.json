@@ -532,7 +532,14 @@
         "checkOk": "Claude Code works and is signed in.",
         "checkHelp": "If Claude Code isn't signed in, open Terminal, type claude, press Enter and sign in with /login. Then test again.",
         "privacy": "Only the transcript's text and the meeting's details go to Anthropic, never the audio. Claude gets no tools and can only write text.",
-        "saveFailed": "Failed to save: {{error}}"
+        "saveFailed": "Failed to save: {{error}}",
+        "model": "Model",
+        "modelDescription": "Each model always means its latest version.",
+        "models": {
+          "sonnet": "Sonnet: careful (recommended)",
+          "haiku": "Haiku: faster, uses less",
+          "opus": "Opus: most thorough, uses most"
+        }
       }
     },
     "models": {

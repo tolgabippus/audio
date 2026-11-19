@@ -6,6 +6,7 @@ use chrono::{DateTime, Local};
 use std::path::{Path, PathBuf};
 
 use super::records::{Meeting, MeetingKind};
+use super::summary::demote_headings;
 use super::transcript::{format_time, Speaker, Turn};
 
 /// Longest file or folder name the export writes, in characters.
@@ -20,6 +21,7 @@ pub struct ExportLabels<'a> {
     /// The folder of meetings without a topic.
     pub no_topic: &'a str,
     pub notes: &'a str,
+    pub summary: &'a str,
     pub transcript: &'a str,
 }
 
@@ -124,6 +126,13 @@ pub fn render_note(
     out.push_str("---\n\n");
 
     out.push_str(&format!("# {title}\n\n"));
+    if !meeting.summary.trim().is_empty() {
+        out.push_str(&format!(
+            "## {}\n\n{}\n\n",
+            labels.summary,
+            demote_headings(meeting.summary.trim())
+        ));
+    }
     if !meeting.notes.trim().is_empty() {
         out.push_str(&format!(
             "## {}\n\n{}\n\n",
@@ -171,6 +180,7 @@ mod tests {
         untitled: "Meeting",
         no_topic: "Ohne Thema",
         notes: "Notizen",
+        summary: "Zusammenfassung",
         transcript: "Transkript",
     };
 
@@ -187,6 +197,7 @@ mod tests {
             participants: "Anna, Ben;".into(),
             notes: "Angebot bis Freitag.".into(),
             transcript: "plain".into(),
+            summary: String::new(),
         }
     }
 
@@ -219,6 +230,17 @@ mod tests {
         );
         assert!(!note.contains("plain"));
         assert!(note.ends_with("Passt.\n"));
+    }
+
+    #[test]
+    fn the_summary_comes_first_with_its_headings_below_the_notes_heading() {
+        let mut meeting = meeting();
+        meeting.summary = "## Aufgaben\n\n- [ ] Angebot schicken".into();
+        let note = render_note(&meeting, None, None, &LABELS);
+        let summary = note.find("## Zusammenfassung\n\n### Aufgaben\n\n- [ ] Angebot schicken");
+        let notes = note.find("## Notizen");
+        assert!(summary.is_some(), "{note}");
+        assert!(summary < notes);
     }
 
     #[test]

@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+use specta::Type;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -175,6 +177,93 @@ pub async fn export_all_meetings(
             }
         }
         Ok(count)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+/// Summarises the meeting with Claude Code in the background; the outcome
+/// comes as `MeetingSummaryEvent`s.
+#[tauri::command]
+#[specta::specta]
+pub fn summarize_meeting(meetings: State<'_, Arc<MeetingManager>>, id: String) {
+    meetings.summarize(&id);
+}
+
+/// Ids of the meetings being summarised now.
+#[tauri::command]
+#[specta::specta]
+pub fn get_summarizing_meetings(meetings: State<'_, Arc<MeetingManager>>) -> Vec<String> {
+    meetings.summarizing()
+}
+
+/// How summaries are set up.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+pub struct SummarySettings {
+    /// Summarise each meeting once it is transcribed.
+    pub auto: bool,
+    /// The Claude Code the user chose, if they chose one.
+    pub claude_path: Option<String>,
+    /// The Claude Code summaries would use now, if there is one.
+    pub found_path: Option<String>,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_summary_settings(
+    meetings: State<'_, Arc<MeetingManager>>,
+) -> Result<SummarySettings, String> {
+    let meetings = Arc::clone(&meetings);
+    // Finding Claude Code may ask the login shell, which takes a moment.
+    tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<SummarySettings> {
+        let records = meetings.records();
+        Ok(SummarySettings {
+            auto: records.auto_summary()?,
+            claude_path: records
+                .claude_path()?
+                .map(|p| p.to_string_lossy().into_owned()),
+            found_path: meetings.claude().map(|p| p.to_string_lossy().into_owned()),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_auto_summary(
+    meetings: State<'_, Arc<MeetingManager>>,
+    enabled: bool,
+) -> Result<(), String> {
+    text(meetings.records().set_auto_summary(enabled))
+}
+
+/// Chooses the Claude Code to use; `None` finds it again.
+#[tauri::command]
+#[specta::specta]
+pub fn set_claude_path(
+    meetings: State<'_, Arc<MeetingManager>>,
+    path: Option<String>,
+) -> Result<(), String> {
+    let path = path.map(PathBuf::from);
+    if let Some(path) = path.as_ref().filter(|p| !p.is_file()) {
+        return Err(format!("{} is not a file", path.display()));
+    }
+    text(meetings.records().set_claude_path(path.as_deref()))
+}
+
+/// Checks that Claude Code runs and is signed in, with a one-word request.
+#[tauri::command]
+#[specta::specta]
+pub async fn check_claude(meetings: State<'_, Arc<MeetingManager>>) -> Result<(), String> {
+    let meetings = Arc::clone(&meetings);
+    tauri::async_runtime::spawn_blocking(move || {
+        let claude = meetings
+            .claude()
+            .ok_or_else(|| anyhow::anyhow!("Claude Code wasn't found"))?;
+        meeting::check_claude(&claude)
     })
     .await
     .map_err(|e| e.to_string())?

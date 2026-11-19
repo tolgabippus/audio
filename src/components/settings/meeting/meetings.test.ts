@@ -3,6 +3,7 @@ import type { Meeting } from "@/bindings";
 import {
   ALL_TOPICS,
   NO_TOPIC,
+  checkboxesForDisplay,
   durationMinutes,
   filterMeetings,
   formatTurnTime,
@@ -20,6 +21,7 @@ const meeting = (overrides: Partial<Meeting>): Meeting => ({
   participants: "",
   notes: "",
   transcript: "",
+  summary: "",
   ...overrides,
 });
 
@@ -52,6 +54,22 @@ assert.deepEqual(
 assert.deepEqual(
   ids(filterMeetings(all, { query: "  PROJEKT ", topic: ALL_TOPICS })),
   ["a"],
+);
+
+// The summary is searched too.
+assert.deepEqual(
+  ids(
+    filterMeetings([meeting({ id: "c", summary: "- [ ] Qdrant migrieren" })], {
+      query: "qdrant",
+      topic: ALL_TOPICS,
+    }),
+  ),
+  ["c"],
+);
+
+assert.equal(
+  checkboxesForDisplay("## Aufgaben\n- [ ] Angebot\n  * [x] Preise\n- [ ]x"),
+  "## Aufgaben\n- ☐ Angebot\n  * ☑ Preise\n- [ ]x",
 );
 
 assert.equal(durationMinutes(0), 1);

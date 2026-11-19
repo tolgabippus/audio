@@ -18,7 +18,10 @@
     "meetingUntitled": "Meeting",
     "meetingNoTopic": "No Topic",
     "meetingNotes": "Notes",
-    "meetingTranscript": "Transcript"
+    "meetingTranscript": "Transcript",
+    "meetingSummary": "Summary",
+    "meetingActionItems": "Action Items",
+    "meetingSummaryLanguage": "English"
   },
   "sidebar": {
     "general": "Umum",
@@ -507,6 +510,29 @@
         "done": "Note exported",
         "failed": "Export failed: {{error}}",
         "setFailed": "Failed to set the export folder: {{error}}"
+      },
+      "summary": {
+        "title": "Summary",
+        "running": "Summarising with Claude…",
+        "none": "No summary yet.",
+        "make": "Summarise",
+        "again": "Summarise Again",
+        "failed": "Summary failed: {{error}}",
+        "settingsTitle": "AI Summary",
+        "settingsDescription": "Claude Code summarises each meeting with its action items and topics, on your own Claude subscription. The summary appears in the meeting and at the top of its Obsidian note.",
+        "auto": "Summarise automatically",
+        "autoDescription": "Summarise every meeting as soon as it is transcribed.",
+        "claude": "Claude Code",
+        "searching": "Looking for Claude Code…",
+        "notFound": "Claude Code wasn't found. Install it, or choose it yourself.",
+        "choose": "Choose…",
+        "findAgain": "Find Automatically",
+        "check": "Test",
+        "checking": "Testing…",
+        "checkOk": "Claude Code works and is signed in.",
+        "checkHelp": "If Claude Code isn't signed in, open Terminal, type claude, press Enter and sign in with /login. Then test again.",
+        "privacy": "Only the transcript's text and the meeting's details go to Anthropic, never the audio. Claude gets no tools and can only write text.",
+        "saveFailed": "Failed to save: {{error}}"
       }
     },
     "models": {
@@ -1076,7 +1102,9 @@
     "meetingNoMicrophone": "Only your computer's sound was recorded, so your own words are missing.",
     "transcriptionFailedTitle": "Transkripsi Gagal",
     "meetingExportFailedTitle": "Meeting Export Failed",
-    "meetingExportFailed": "The meeting is saved in Handy, but its note couldn't be written to the export folder. Check that the folder still exists."
+    "meetingExportFailed": "The meeting is saved in Handy, but its note couldn't be written to the export folder. Check that the folder still exists.",
+    "meetingSummaryFailedTitle": "Meeting Summary Failed",
+    "meetingSummaryFailed": "The transcript is saved, but Claude Code couldn't summarise it. Open the meeting to try again, or check Claude Code on the Meeting page."
   },
   "notices": {
     "errorOne": "{{n}} kesalahan",

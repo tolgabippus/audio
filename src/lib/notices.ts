@@ -61,6 +61,10 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "errors.meetingExportFailedTitle",
     explanation: (t) => t("errors.meetingExportFailed"),
   },
+  MeetingSummaryFailed: {
+    title: "errors.meetingSummaryFailedTitle",
+    explanation: (t) => t("errors.meetingSummaryFailed"),
+  },
 };
 
 export const noticeDisplay = (code: NoticeCode) => NOTICE_DISPLAY[code];

@@ -366,6 +366,7 @@ impl TranscriptionJobManager {
             language,
         )?;
         meeting::export_quietly(&self.app, &entry.file_name);
+        meeting::summarize_after_transcription(&self.app, &entry.file_name);
         Ok(JobEnd::Finished {
             post_process_failed,
         })

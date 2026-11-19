@@ -19,6 +19,7 @@ import { copyToClipboard } from "../history/clipboard";
 import { KindPicker } from "./KindPicker";
 import { durationMinutes, formatTurnTime } from "./meetings";
 import { TopicSelect } from "./TopicSelect";
+import { SummarySection } from "./SummarySection";
 import { recordingUrl } from "./useMeetings";
 
 const MS_PER_SECOND = 1000;
@@ -57,6 +58,8 @@ interface MeetingDetailProps {
   meeting: Meeting;
   topics: MeetingTopic[];
   canExport: boolean;
+  summarizing: boolean;
+  summaryError?: string;
   onBack: () => void;
   onChanged: () => void;
 }
@@ -65,6 +68,8 @@ export const MeetingDetail: React.FC<MeetingDetailProps> = ({
   meeting,
   topics,
   canExport,
+  summarizing,
+  summaryError,
   onBack,
   onChanged,
 }) => {
@@ -360,6 +365,13 @@ export const MeetingDetail: React.FC<MeetingDetailProps> = ({
           </div>
         </SettingsGroup>
       )}
+
+      <SummarySection
+        meeting={meeting}
+        running={summarizing}
+        error={summaryError}
+        transcribing={job !== undefined}
+      />
 
       <SettingsGroup
         title={t("settings.meeting.detail.transcript")}

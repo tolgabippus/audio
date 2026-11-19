@@ -18,6 +18,7 @@ interface MeetingListProps {
   topics: MeetingTopic[];
   loading: boolean;
   onOpen: (id: string) => void;
+  summarizing: Set<string>;
 }
 
 export const MeetingList: React.FC<MeetingListProps> = ({
@@ -25,6 +26,7 @@ export const MeetingList: React.FC<MeetingListProps> = ({
   topics,
   loading,
   onOpen,
+  summarizing,
 }) => {
   const { t, i18n } = useTranslation();
   const jobs = useTranscriptionJobsStore((state) => state.jobs);
@@ -60,6 +62,8 @@ export const MeetingList: React.FC<MeetingListProps> = ({
     if (job?.state === "running")
       return t("settings.meeting.list.transcribing", { percent: job.percent });
     if (job?.state === "queued") return t("settings.meeting.list.queued");
+    if (summarizing.has(meeting.id))
+      return t("settings.meeting.summary.running");
     if (meeting.history_id === null) return t("settings.meeting.list.noEntry");
     if (meeting.transcript.trim() === "")
       return t("settings.meeting.list.noText");

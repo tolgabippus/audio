@@ -12,6 +12,7 @@
 
 mod export;
 mod records;
+mod summary;
 mod system_audio;
 mod track;
 mod transcript;
@@ -26,6 +27,7 @@ use handy_recorder::{AudioChunk, EndReason, Recorder, RecorderConfig, Sink};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -80,6 +82,26 @@ pub struct MeetingManager {
     app: AppHandle,
     active: Mutex<Option<Active>>,
     records: MeetingRecords,
+    /// Ids of the meetings being summarised.
+    summarizing: Mutex<HashSet<String>>,
+}
+
+/// How a meeting's summary is coming along.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum MeetingSummaryStatus {
+    Running,
+    /// The meeting has its new summary.
+    Finished,
+    Failed {
+        error: String,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct MeetingSummaryEvent {
+    pub id: String,
+    pub status: MeetingSummaryStatus,
 }
 
 impl MeetingManager {
@@ -95,7 +117,104 @@ impl MeetingManager {
             app: app.clone(),
             active: Mutex::new(None),
             records: MeetingRecords::new(db_path),
+            summarizing: Mutex::new(HashSet::new()),
         })
+    }
+
+    /// The Claude Code summaries run with, if there is one.
+    pub fn claude(&self) -> Option<PathBuf> {
+        let picked = self.records.claude_path().unwrap_or_else(|e| {
+            warn!("Failed to read the chosen Claude Code: {e}");
+            None
+        });
+        summary::find_claude(picked)
+    }
+
+    /// Ids of the meetings being summarised now.
+    pub fn summarizing(&self) -> Vec<String> {
+        self.summarizing_lock().iter().cloned().collect()
+    }
+
+    fn summarizing_lock(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.summarizing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Summarises the meeting on its own thread, unless that is already
+    /// happening. Progress and the outcome come as [`MeetingSummaryEvent`]s.
+    pub fn summarize(self: &Arc<Self>, id: &str) {
+        if !self.summarizing_lock().insert(id.to_string()) {
+            return;
+        }
+        self.summary_event(id, MeetingSummaryStatus::Running);
+        let manager = Arc::clone(self);
+        let id = id.to_string();
+        std::thread::spawn(move || {
+            let result = manager.write_summary(&id);
+            manager.summarizing_lock().remove(&id);
+            match result {
+                Ok(()) => {
+                    info!("Summarised meeting {id}");
+                    manager.summary_event(&id, MeetingSummaryStatus::Finished);
+                }
+                Err(e) => {
+                    warn!("Failed to summarise meeting {id}: {e}");
+                    notices::raise(
+                        &manager.app,
+                        Notice::new(NoticeCode::MeetingSummaryFailed, NoticeSource::Meeting)
+                            .with_detail(e.to_string()),
+                    );
+                    manager.summary_event(
+                        &id,
+                        MeetingSummaryStatus::Failed {
+                            error: e.to_string(),
+                        },
+                    );
+                }
+            }
+        });
+    }
+
+    fn write_summary(&self, id: &str) -> Result<()> {
+        let meeting = self
+            .records
+            .get(id)?
+            .ok_or_else(|| anyhow!("Meeting {id} not found"))?;
+        if meeting.transcript.trim().is_empty() {
+            return Err(anyhow!("The meeting has no transcript to summarise yet"));
+        }
+        let claude = self.claude().ok_or_else(|| {
+            anyhow!("Claude Code wasn't found. Install it, or choose it on the Meeting page.")
+        })?;
+        let topic = self.records.topic_name(meeting.topic_id)?;
+        let strings = crate::tray_i18n::get_tray_translations(Some(
+            crate::settings::get_settings(&self.app).app_language,
+        ));
+        let prompt = summary::system_prompt(&summary::SummaryWords {
+            language: &strings.meeting_summary_language,
+            action_items: &strings.meeting_action_items,
+            you: &strings.meeting_speaker_you,
+            others: &strings.meeting_speaker_others,
+        });
+        let text = summary::summarize(
+            &claude,
+            &prompt,
+            &summary::meeting_input(&meeting, topic.as_deref()),
+        )?;
+        self.records.set_summary(id, &text)?;
+        export_quietly(&self.app, &meeting.file_name);
+        Ok(())
+    }
+
+    fn summary_event(&self, id: &str, status: MeetingSummaryStatus) {
+        let event = MeetingSummaryEvent {
+            id: id.to_string(),
+            status,
+        };
+        if let Err(e) = event.emit(&self.app) {
+            error!("Failed to emit the meeting summary event: {e}");
+        }
     }
 
     pub fn records(&self) -> &MeetingRecords {
@@ -590,6 +709,7 @@ pub fn export(app: &AppHandle, id: &str) -> Result<Option<PathBuf>> {
         no_topic: &strings.meeting_no_topic,
         notes: &strings.meeting_notes,
         transcript: &strings.meeting_transcript,
+        summary: &strings.meeting_summary,
     };
 
     let path = note_path(&dir, &meeting, topic.as_deref(), &labels);
@@ -612,6 +732,45 @@ fn remove_previous_note(path: &Path) {
             warn!("Failed to remove the old note {}: {e}", path.display());
         }
     }
+}
+
+/// Checks that Claude Code at `claude` runs and is signed in.
+pub fn check_claude(claude: &Path) -> Result<()> {
+    summary::check(claude)
+}
+
+/// Summarises the meeting just transcribed as `file_name`, if summaries are
+/// on and Claude Code is there. Without Claude Code it stays quiet: the user
+/// never set summaries up.
+pub fn summarize_after_transcription(app: &AppHandle, file_name: &str) {
+    if !file_name.starts_with(RECORDING_PREFIX) {
+        return;
+    }
+    let manager = app.state::<Arc<MeetingManager>>();
+    match manager.records.auto_summary() {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(e) => {
+            warn!("Failed to read whether to summarise meetings: {e}");
+            return;
+        }
+    }
+    let meeting = match manager.records.by_file_name(file_name) {
+        Ok(Some(meeting)) => meeting,
+        Ok(None) => return,
+        Err(e) => {
+            warn!("Failed to read the meeting {file_name}: {e}");
+            return;
+        }
+    };
+    if manager.claude().is_none() {
+        info!(
+            "Not summarising meeting {}: Claude Code wasn't found",
+            meeting.id
+        );
+        return;
+    }
+    manager.summarize(&meeting.id);
 }
 
 /// Exports the meeting recorded as `file_name` if there is an export folder,

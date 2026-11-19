@@ -1153,6 +1153,57 @@ async exportAllMeetings() : Promise<Result<number, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Summarises the meeting with Claude Code in the background; the outcome
+ * comes as `MeetingSummaryEvent`s.
+ */
+async summarizeMeeting(id: string) : Promise<void> {
+    await TAURI_INVOKE("summarize_meeting", { id });
+},
+/**
+ * Ids of the meetings being summarised now.
+ */
+async getSummarizingMeetings() : Promise<string[]> {
+    return await TAURI_INVOKE("get_summarizing_meetings");
+},
+async getSummarySettings() : Promise<Result<SummarySettings, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_summary_settings") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setAutoSummary(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_auto_summary", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Chooses the Claude Code to use; `None` finds it again.
+ */
+async setClaudePath(path: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_claude_path", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Checks that Claude Code runs and is signed in, with a one-word request.
+ */
+async checkClaude() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("check_claude") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async updateHistoryLimit(limit: number) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("update_history_limit", { limit }) };
@@ -1207,6 +1258,7 @@ async dismissOverlayNotice() : Promise<void> {
 export const events = __makeEvents__<{
 historyUpdatePayload: HistoryUpdatePayload,
 meetingState: MeetingState,
+meetingSummaryEvent: MeetingSummaryEvent,
 noticesChanged: NoticesChanged,
 recordingStateEvent: RecordingStateEvent,
 streamPhaseEvent: StreamPhaseEvent,
@@ -1216,6 +1268,7 @@ transcriptionJob: TranscriptionJob
 }>({
 historyUpdatePayload: "history-update-payload",
 meetingState: "meeting-state",
+meetingSummaryEvent: "meeting-summary-event",
 noticesChanged: "notices-changed",
 recordingStateEvent: "recording-state-event",
 streamPhaseEvent: "stream-phase-event",
@@ -1466,7 +1519,11 @@ history_id: number | null; title: string; topic_id: number | null; kind: Meeting
 /**
  * The transcript History shows; empty until it is transcribed.
  */
-transcript: string }
+transcript: string; 
+/**
+ * The AI summary as Markdown; empty until one is made.
+ */
+summary: string }
 /**
  * What the user can change about a meeting.
  */
@@ -1496,6 +1553,15 @@ export type MeetingState = { recording: boolean;
  * Unix milliseconds; set while recording.
  */
 started_at_ms: number | null }
+export type MeetingSummaryEvent = { id: string; status: MeetingSummaryStatus }
+/**
+ * How a meeting's summary is coming along.
+ */
+export type MeetingSummaryStatus = { state: "running" } | 
+/**
+ * The meeting has its new summary.
+ */
+{ state: "finished" } | { state: "failed"; error: string }
 export type MeetingTopic = { id: number; name: string }
 export type ModelInfo = { id: string; name: string; description: string; filename: string; source: ModelSource; size_mb: number; is_downloaded: boolean; is_downloading: boolean; partial_size: number; accuracy_score: number; speed_score: number; supports_translation: boolean; is_recommended: boolean; supported_languages: string[]; supports_language_selection: boolean; is_custom: boolean; supports_streaming: boolean; supports_language_detection: boolean }
 export type ModelLoadStatus = { is_loaded: boolean; current_model: string | null }
@@ -1536,7 +1602,11 @@ export type NoticeCode = "TranscriptionFailed" | "PasteFailed" | "NoMicrophone" 
 /**
  * A meeting couldn't be written to the export folder.
  */
-"MeetingExportFailed"
+"MeetingExportFailed" | 
+/**
+ * Claude Code couldn't summarise a meeting.
+ */
+"MeetingSummaryFailed"
 export type NoticeLevel = 
 /**
  * Nothing came out, or Handy can't do its job.
@@ -1708,6 +1778,22 @@ export type StreamTextEvent = { committed: string; tentative: string }
  * Semantic kind of "working" phase, used to localize the spinner label.
  */
 export type StreamWorkKind = "transcribing" | "polishing"
+/**
+ * How summaries are set up.
+ */
+export type SummarySettings = { 
+/**
+ * Summarise each meeting once it is transcribed.
+ */
+auto: boolean; 
+/**
+ * The Claude Code the user chose, if they chose one.
+ */
+claude_path: string | null; 
+/**
+ * The Claude Code summaries would use now, if there is one.
+ */
+found_path: string | null }
 /**
  * UI appearance mode. `System` follows the OS `prefers-color-scheme`; `Light`
  * and `Dark` force one of the two palettes Handy already ships.

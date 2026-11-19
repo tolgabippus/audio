@@ -30,6 +30,7 @@ const matchesQuery = (meeting: Meeting, query: string) => {
     meeting.title,
     meeting.participants,
     meeting.notes,
+    meeting.summary,
     meeting.transcript,
   ]
     .join("\n")
@@ -42,6 +43,15 @@ export const filterMeetings = (
   { query, topic }: MeetingFilter,
 ): Meeting[] =>
   meetings.filter((m) => matchesTopic(m, topic) && matchesQuery(m, query));
+
+/**
+ * A summary's checklist items as boxes: the Markdown renderer here doesn't
+ * know task lists, so `- [ ] x` would show its brackets.
+ */
+export const checkboxesForDisplay = (markdown: string): string =>
+  markdown
+    .replace(/^(\s*[-*] )\[ \] /gm, "$1☐ ")
+    .replace(/^(\s*[-*] )\[[xX]\] /gm, "$1☑ ");
 
 /** A meeting's length in whole minutes, at least one. */
 export const durationMinutes = (durationMs: number): number =>

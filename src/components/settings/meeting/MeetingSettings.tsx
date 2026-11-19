@@ -8,6 +8,7 @@ import { ExportPanel } from "./ExportPanel";
 import { MeetingDetail } from "./MeetingDetail";
 import { MeetingList } from "./MeetingList";
 import { RecordPanel } from "./RecordPanel";
+import { SummaryPanel } from "./SummaryPanel";
 import { TopicsPanel } from "./TopicsPanel";
 import { useMeetings } from "./useMeetings";
 
@@ -25,7 +26,15 @@ const useExportDir = () => {
 export const MeetingSettings: React.FC = () => {
   const { t } = useTranslation();
   const osType = useOsType();
-  const { meetings, topics, loading, error, reload } = useMeetings();
+  const {
+    meetings,
+    topics,
+    summarizing,
+    summaryErrors,
+    loading,
+    error,
+    reload,
+  } = useMeetings();
   const [exportDir, setExportDir] = useExportDir();
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -44,6 +53,8 @@ export const MeetingSettings: React.FC = () => {
           meeting={open}
           topics={topics}
           canExport={exportDir !== null}
+          summarizing={summarizing.has(open.id)}
+          summaryError={summaryErrors[open.id]}
           onBack={() => setOpenId(null)}
           onChanged={reload}
         />
@@ -72,8 +83,10 @@ export const MeetingSettings: React.FC = () => {
         topics={topics}
         loading={loading}
         onOpen={setOpenId}
+        summarizing={summarizing}
       />
       <TopicsPanel topics={topics} meetings={meetings} onChanged={reload} />
+      <SummaryPanel />
       <ExportPanel dir={exportDir} onChanged={setExportDir} />
       <SettingsGroup title={t("settings.meeting.tipsTitle")}>
         {tips.map(({ icon: Icon, text }) => (

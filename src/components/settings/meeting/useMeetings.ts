@@ -30,6 +30,10 @@ export const useMeetingState = (): MeetingState => {
 export interface MeetingsData {
   meetings: Meeting[];
   topics: MeetingTopic[];
+  /** Ids of the meetings being summarised. */
+  summarizing: Set<string>;
+  /** Why a meeting's last summary failed, by meeting id. */
+  summaryErrors: Record<string, string>;
   loading: boolean;
   /** Why loading failed, if it did. */
   error: string | null;
@@ -45,6 +49,10 @@ export const useMeetings = (): MeetingsData => {
   const [topics, setTopics] = useState<MeetingTopic[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [summarizing, setSummarizing] = useState<Set<string>>(new Set());
+  const [summaryErrors, setSummaryErrors] = useState<Record<string, string>>(
+    {},
+  );
 
   const reload = useCallback(async () => {
     const [meetingsResult, topicsResult] = await Promise.all([
@@ -69,13 +77,41 @@ export const useMeetings = (): MeetingsData => {
     reload();
     const history = events.historyUpdatePayload.listen(() => reload());
     const meetingState = events.meetingState.listen(() => reload());
+    commands
+      .getSummarizingMeetings()
+      .then((ids) => setSummarizing(new Set(ids)));
+    const summary = events.meetingSummaryEvent.listen(({ payload }) => {
+      const { id, status } = payload;
+      setSummarizing((prev) => {
+        const next = new Set(prev);
+        if (status.state === "running") next.add(id);
+        else next.delete(id);
+        return next;
+      });
+      setSummaryErrors((prev) => {
+        const next = { ...prev };
+        if (status.state === "failed") next[id] = status.error;
+        else delete next[id];
+        return next;
+      });
+      if (status.state === "finished") reload();
+    });
     return () => {
       history.then((off) => off());
       meetingState.then((off) => off());
+      summary.then((off) => off());
     };
   }, [reload]);
 
-  return { meetings, topics, loading, error, reload };
+  return {
+    meetings,
+    topics,
+    summarizing,
+    summaryErrors,
+    loading,
+    error,
+    reload,
+  };
 };
 
 /** A playable URL for a recording in History. */

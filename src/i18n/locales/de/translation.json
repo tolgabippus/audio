@@ -18,7 +18,10 @@
     "meetingUntitled": "Meeting",
     "meetingNoTopic": "Ohne Thema",
     "meetingNotes": "Notizen",
-    "meetingTranscript": "Transkript"
+    "meetingTranscript": "Transkript",
+    "meetingSummary": "Zusammenfassung",
+    "meetingActionItems": "Aufgaben",
+    "meetingSummaryLanguage": "German"
   },
   "sidebar": {
     "general": "Allgemein",
@@ -507,6 +510,29 @@
         "done": "Notiz exportiert",
         "failed": "Export fehlgeschlagen: {{error}}",
         "setFailed": "Der Export-Ordner konnte nicht gesetzt werden: {{error}}"
+      },
+      "summary": {
+        "title": "Zusammenfassung",
+        "running": "Claude fasst zusammen…",
+        "none": "Noch keine Zusammenfassung.",
+        "make": "Zusammenfassen",
+        "again": "Neu zusammenfassen",
+        "failed": "Zusammenfassung fehlgeschlagen: {{error}}",
+        "settingsTitle": "KI-Zusammenfassung",
+        "settingsDescription": "Claude Code fasst jedes Meeting mit Aufgaben und Themen zusammen, über dein eigenes Claude-Abo. Die Zusammenfassung steht im Meeting und oben in seiner Obsidian-Notiz.",
+        "auto": "Automatisch zusammenfassen",
+        "autoDescription": "Jedes Meeting zusammenfassen, sobald es transkribiert ist.",
+        "claude": "Claude Code",
+        "searching": "Claude Code wird gesucht…",
+        "notFound": "Claude Code wurde nicht gefunden. Installiere es oder wähle es selbst aus.",
+        "choose": "Auswählen…",
+        "findAgain": "Automatisch finden",
+        "check": "Testen",
+        "checking": "Wird getestet…",
+        "checkOk": "Claude Code funktioniert und ist angemeldet.",
+        "checkHelp": "Ist Claude Code nicht angemeldet: Terminal öffnen, claude eintippen, Enter drücken und mit /login anmelden. Danach erneut testen.",
+        "privacy": "Nur der Text des Transkripts und die Details des Meetings gehen an Anthropic, nie das Audio. Claude bekommt keine Werkzeuge und kann nur Text schreiben.",
+        "saveFailed": "Speichern fehlgeschlagen: {{error}}"
       }
     },
     "models": {
@@ -1076,7 +1102,9 @@
     "meetingNoMicrophone": "Nur der Ton deines Computers wurde aufgenommen, deine eigenen Worte fehlen also.",
     "transcriptionFailedTitle": "Transkription fehlgeschlagen",
     "meetingExportFailedTitle": "Meeting-Export fehlgeschlagen",
-    "meetingExportFailed": "Das Meeting ist in Handy gespeichert, aber die Notiz konnte nicht in den Export-Ordner geschrieben werden. Prüfe, ob es den Ordner noch gibt."
+    "meetingExportFailed": "Das Meeting ist in Handy gespeichert, aber die Notiz konnte nicht in den Export-Ordner geschrieben werden. Prüfe, ob es den Ordner noch gibt.",
+    "meetingSummaryFailedTitle": "Zusammenfassung fehlgeschlagen",
+    "meetingSummaryFailed": "Das Transkript ist gespeichert, aber Claude Code konnte es nicht zusammenfassen. Öffne das Meeting und versuche es erneut, oder prüfe Claude Code auf der Meeting-Seite."
   },
   "notices": {
     "errorOne": "{{n}} Fehler",

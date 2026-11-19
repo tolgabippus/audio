@@ -55,6 +55,8 @@ pub enum NoticeCode {
     MeetingNoMicrophone,
     /// A meeting couldn't be written to the export folder.
     MeetingExportFailed,
+    /// Claude Code couldn't summarise a meeting.
+    MeetingSummaryFailed,
 }
 
 impl NoticeCode {
@@ -72,7 +74,8 @@ impl NoticeCode {
             | Self::FilePostProcessFailed
             | Self::MeetingNoSystemAudio
             | Self::MeetingNoMicrophone
-            | Self::MeetingExportFailed => NoticeLevel::Warning,
+            | Self::MeetingExportFailed
+            | Self::MeetingSummaryFailed => NoticeLevel::Warning,
         }
     }
 
@@ -92,6 +95,7 @@ impl NoticeCode {
             Self::MeetingNoSystemAudio => &strings.meeting_no_system_audio_title,
             Self::MeetingNoMicrophone => &strings.meeting_no_microphone_title,
             Self::MeetingExportFailed => &strings.meeting_export_failed_title,
+            Self::MeetingSummaryFailed => &strings.meeting_summary_failed_title,
         }
     }
 }

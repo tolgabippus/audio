@@ -25,7 +25,8 @@ const SCHEMA: &str = "
         duration_ms INTEGER NOT NULL DEFAULT 0,
         participants TEXT NOT NULL DEFAULT '',
         notes TEXT NOT NULL DEFAULT '',
-        export_path TEXT
+        export_path TEXT,
+        summary TEXT NOT NULL DEFAULT ''
     );
     CREATE TABLE IF NOT EXISTS meeting_settings (
         key TEXT PRIMARY KEY,
@@ -34,11 +35,13 @@ const SCHEMA: &str = "
 ";
 
 const MEETING_COLUMNS: &str = "m.id, m.file_name, m.title, m.topic_id, m.kind, m.started_at_ms, \
-    m.duration_ms, m.participants, m.notes, h.id AS history_id, h.transcription_text";
+    m.duration_ms, m.participants, m.notes, m.summary, h.id AS history_id, h.transcription_text";
 
 const EXPORT_DIR_KEY: &str = "export_dir";
 const LAST_KIND_KEY: &str = "last_kind";
 const LAST_TOPIC_KEY: &str = "last_topic_id";
+const AUTO_SUMMARY_KEY: &str = "auto_summary";
+const CLAUDE_PATH_KEY: &str = "claude_path";
 
 const MS_PER_SECOND: i64 = 1000;
 
@@ -92,6 +95,8 @@ pub struct Meeting {
     pub notes: String,
     /// The transcript History shows; empty until it is transcribed.
     pub transcript: String,
+    /// The AI summary as Markdown; empty until one is made.
+    pub summary: String,
 }
 
 /// What the user can change about a meeting.
@@ -126,6 +131,18 @@ impl MeetingRecords {
     fn connection(&self) -> Result<Connection> {
         let conn = Connection::open(&self.db_path)?;
         conn.execute_batch(SCHEMA)?;
+        // Meetings tables from before summaries.
+        let has_summary: bool = conn.query_row(
+            "SELECT COUNT(*) > 0 FROM pragma_table_info('meetings') WHERE name = 'summary'",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_summary {
+            conn.execute(
+                "ALTER TABLE meetings ADD COLUMN summary TEXT NOT NULL DEFAULT ''",
+                [],
+            )?;
+        }
         Ok(conn)
     }
 
@@ -240,6 +257,39 @@ impl MeetingRecords {
             return Err(anyhow!("Meeting {id} not found"));
         }
         get_with(&conn, id)?.ok_or_else(|| anyhow!("Meeting {id} not found"))
+    }
+
+    pub fn set_summary(&self, id: &str, summary: &str) -> Result<()> {
+        let changed = self.connection()?.execute(
+            "UPDATE meetings SET summary = ?1 WHERE id = ?2",
+            params![summary, id],
+        )?;
+        if changed == 0 {
+            return Err(anyhow!("Meeting {id} not found"));
+        }
+        Ok(())
+    }
+
+    /// Whether a meeting is summarised as soon as it is transcribed. On
+    /// until turned off.
+    pub fn auto_summary(&self) -> Result<bool> {
+        Ok(self.setting(AUTO_SUMMARY_KEY)?.as_deref() != Some("false"))
+    }
+
+    pub fn set_auto_summary(&self, enabled: bool) -> Result<()> {
+        self.set_setting(AUTO_SUMMARY_KEY, Some(enabled.to_string()))
+    }
+
+    /// The Claude Code the user picked; `None` to find it.
+    pub fn claude_path(&self) -> Result<Option<PathBuf>> {
+        Ok(self.setting(CLAUDE_PATH_KEY)?.map(PathBuf::from))
+    }
+
+    pub fn set_claude_path(&self, path: Option<&Path>) -> Result<()> {
+        self.set_setting(
+            CLAUDE_PATH_KEY,
+            path.map(|p| p.to_string_lossy().into_owned()),
+        )
     }
 
     pub fn remove_by_file_name(&self, file_name: &str) -> Result<()> {
@@ -453,6 +503,7 @@ fn map_meeting(row: &rusqlite::Row<'_>) -> rusqlite::Result<Meeting> {
         transcript: row
             .get::<_, Option<String>>("transcription_text")?
             .unwrap_or_default(),
+        summary: row.get("summary")?,
     })
 }
 
@@ -614,6 +665,52 @@ mod tests {
         assert!(records.topics().unwrap().is_empty());
         assert_eq!(records.get("2").unwrap().unwrap().topic_id, None);
         assert_eq!(records.last_start_options().unwrap().topic_id, None);
+    }
+
+    #[test]
+    fn a_table_from_before_summaries_gains_the_column() {
+        let (dir, records) = records();
+        let old = dir.path().join("old.db");
+        let conn = Connection::open(&old).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE transcription_history (id INTEGER PRIMARY KEY, file_name TEXT NOT NULL,
+                 timestamp INTEGER NOT NULL, saved BOOLEAN NOT NULL DEFAULT 0, title TEXT NOT NULL,
+                 transcription_text TEXT NOT NULL);
+             CREATE TABLE meetings (id TEXT PRIMARY KEY, file_name TEXT NOT NULL UNIQUE,
+                 title TEXT NOT NULL DEFAULT '', topic_id INTEGER, kind TEXT NOT NULL DEFAULT 'online',
+                 started_at_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0,
+                 participants TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', export_path TEXT);
+             INSERT INTO meetings (id, file_name, started_at_ms) VALUES ('7', 'handy-meeting-7.wav', 7);",
+        )
+        .unwrap();
+        drop(records);
+        let records = MeetingRecords::new(old);
+
+        assert_eq!(records.get("7").unwrap().unwrap().summary, "");
+        records
+            .set_summary("7", "## Aufgaben\n- [ ] Angebot")
+            .unwrap();
+        assert_eq!(
+            records.get("7").unwrap().unwrap().summary,
+            "## Aufgaben\n- [ ] Angebot"
+        );
+        assert!(records.set_summary("8", "x").is_err());
+    }
+
+    #[test]
+    fn summaries_are_on_until_turned_off() {
+        let (_dir, records) = records();
+        assert!(records.auto_summary().unwrap());
+        records.set_auto_summary(false).unwrap();
+        assert!(!records.auto_summary().unwrap());
+        assert_eq!(records.claude_path().unwrap(), None);
+        records
+            .set_claude_path(Some(Path::new("/usr/local/bin/claude")))
+            .unwrap();
+        assert_eq!(
+            records.claude_path().unwrap(),
+            Some(PathBuf::from("/usr/local/bin/claude"))
+        );
     }
 
     #[test]

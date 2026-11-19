@@ -158,10 +158,19 @@ Der Hook bekommt nicht den Shell-`PATH`, deshalb absolute Pfade verwenden. Er mu
 - **2d Obsidian-Export:** `meeting/export.rs`. Pro Meeting `<Ordner>/<Thema oder „Ohne Thema“>/<JJJJ-MM-TT HH-MM> <Titel>.md` mit YAML-Frontmatter (title, date, duration_minutes, type, topic, participants, tags, handy_id), Notizen und Transkript. Automatisch nach jeder Transkription und Änderung, sobald ein Ordner gesetzt ist, außerdem per Knopf. Eine umbenannte Notiz ersetzt die alte (`export_path`). Fehler kommen als Notice `MeetingExportFailed`. Der Ordner steht in `meeting_settings`, nicht in `settings.rs`, damit es weniger Merge-Konflikte mit Upstream gibt. Git läuft über das Obsidian-Plugin „Obsidian Git“, nicht über Handy.
 - Nach dem Umbenennen oder Löschen eines Themas bleiben exportierte Notizen im alten Ordner, bis man „Alle neu exportieren“ klickt.
 
+### KI-Zusammenfassung (2026-11-19, noch nicht vom Besitzer getestet)
+
+- `meeting/summary.rs`: Nach jeder Meeting-Transkription ruft Handy `claude -p` auf, also Claude Code mit dem Claude-Abo des Besitzers. Es gibt keinen API-Key. Ausgabe: `## Aufgaben` als `- [ ]`-Checkliste, danach je Thema ein Abschnitt mit Stichpunkten. Gespeichert wird sie in `meetings.summary`, angezeigt in der Detailansicht und **oben in der Obsidian-Notiz** (Überschriften eine Ebene tiefer).
+- Claude bekommt `--tools "" --strict-mcp-config --setting-sources "" --no-session-persistence --disable-slash-commands`, läuft im Temp-Ordner und ist auf 10 Minuten begrenzt. Das Modell ist `sonnet`. Nur der Text geht an Anthropic, das Audio nicht.
+- Claude Code finden: zuerst der selbst gewählte Pfad (`meeting_settings.claude_path`), dann `$SHELL -lic 'command -v claude'` (Herd/nvm), dann übliche Orte. Auf dem Mac des Besitzers liegen zwei Installationen: 2.1.141 unter Herd/nvm (nativ) und eine alte 2.1.63 unter `/usr/local/bin` (npm).
+- **Die Kommandozeile war am 2026-11-19 nicht angemeldet** („Not logged in · Please run /login“). Die Desktop-App meldet sich anders an. Der Besitzer muss im Terminal einmal `claude` starten und `/login` ausführen. Der Knopf „Testen“ auf der Meeting-Seite prüft das.
+- Gemessen: Die Transkription dauert etwa 0,15× der Meetinglänge pro Spur, also ~13 Min. für 43 Min. Meeting (Parakeet Ultra, CPU). Als Nächstes kommt deshalb **das Transkribieren schon während des Meetings**.
+
 ### Ideen des Besitzers für später (Reihenfolge offen)
 
 - ~~Stufe 2~~ und ~~Meetings kategorisieren~~: umgesetzt, siehe oben.
-- **Zusammenfassung mit den wichtigsten Punkten und Aufgaben** über die vorhandene LLM-Nachbearbeitung (`llm_client.rs`, Anbieter in `settings.rs`). Der Anbieter `custom` zeigt standardmäßig auf `http://localhost:11434/v1` (Ollama), damit bliebe auch der Text lokal. Apple Intelligence gibt es nur auf Apple Silicon. Ein eigener Prompt für Meetings, getrennt vom Diktier-Prompt, und ein langes Transkript müssen eventuell in Teilen zusammengefasst werden.
+- ~~Zusammenfassung~~: umgesetzt über `claude -p`, siehe oben. Für lokal bliebe Ollama über den Anbieter `custom` (`llm_client.rs`), auf dem Intel-Mac aber langsam.
+- **Schneller transkribieren:** schon während des Meetings in Stücken transkribieren und stille Stücke der Mikrofon-Spur überspringen.
 - **Bedienung allgemein ausbauen**, zum Beispiel eine Meeting-Detailansicht mit Transkript, Zusammenfassung und Audio.
 
 ### Erwartungen und Stolperfallen

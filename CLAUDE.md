@@ -166,11 +166,21 @@ Der Hook bekommt nicht den Shell-`PATH`, deshalb absolute Pfade verwenden. Er mu
 - **Die Kommandozeile war am 2026-11-19 nicht angemeldet** („Not logged in · Please run /login“). Die Desktop-App meldet sich anders an. Der Besitzer muss im Terminal einmal `claude` starten und `/login` ausführen. Der Knopf „Testen“ auf der Meeting-Seite prüft das.
 - Gemessen: Die Transkription dauert etwa 0,15× der Meetinglänge pro Spur, also ~13 Min. für 43 Min. Meeting (Parakeet Ultra, CPU). Als Nächstes kommt deshalb **das Transkribieren schon während des Meetings**.
 
+### Transkribieren während des Meetings (2026-11-20, noch nicht vom Besitzer getestet)
+
+- `meeting/live.rs`: Beim Start eines Meetings startet ein Thread `meeting-live-transcription`. Er liest alle 10 s, was `mic.wav` und `system.wav` neu auf die Platte geschrieben haben (`TrackTail`, der WAV-Header wird dabei nicht geglaubt, Daten bis Dateiende), und füttert je Spur eine `TimedSession`.
+- `transcription/job.rs`: `TimedSession` mit `timed_session`/`feed_timed`/`finish_timed`. Der `Chunker` schneidet live an Pausen, jedes fertige Stück wird sofort dekodiert. `transcribe_in_chunks_timed` (erneut transkribieren) nutzt dieselbe Session.
+- **Stille überspringen:** In einer `TimedSession` gehen Stücke mit weniger als 0,25 s Sprache (VAD, `speech_head`) nicht ans Modell. Das gilt nur für Meetings, Datei-Transkription und Diktat bleiben unverändert.
+- Beim Stoppen kommt die Live-Session in `MeetingManager::live`. Der Transkriptions-Job (`transcribe_dir`) wartet auf sie, zeigt den Fortschritt und nutzt das Ergebnis. Fehlt eine Spur oder gibt es einen Fehler, werden die Spuren wie bisher komplett transkribiert. „Erneut transkribieren“ fängt immer von vorn an.
+- `TranscriptionManager::set_live_active` hält das Modell geladen, solange live transkribiert wird (zählt in `job_active()` mit). Diktieren hat Vorrang: Der Thread wartet, solange `tray::dictation_in_progress`.
+- Log-Hinweis: „Using the meeting's live transcription“ bzw. „Finished the meeting's live transcription“ in `handy.log`.
+
 ### Ideen des Besitzers für später (Reihenfolge offen)
 
 - ~~Stufe 2~~ und ~~Meetings kategorisieren~~: umgesetzt, siehe oben.
 - ~~Zusammenfassung~~: umgesetzt über `claude -p`, siehe oben. Für lokal bliebe Ollama über den Anbieter `custom` (`llm_client.rs`), auf dem Intel-Mac aber langsam.
-- **Schneller transkribieren:** schon während des Meetings in Stücken transkribieren und stille Stücke der Mikrofon-Spur überspringen.
+- ~~Schneller transkribieren~~: umgesetzt, siehe oben.
+- Weitere Ideen (2026-11-20 besprochen): Meeting automatisch erkennen (Zoom/Teams/Meet starten → „Aufnahme starten?“), Fragen an Meetings stellen, offene Aufgaben über alle Meetings, Teilnehmernamen statt „Andere“.
 - **Bedienung allgemein ausbauen**, zum Beispiel eine Meeting-Detailansicht mit Transkript, Zusammenfassung und Audio.
 
 ### Erwartungen und Stolperfallen

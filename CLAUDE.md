@@ -175,6 +175,12 @@ Der Hook bekommt nicht den Shell-`PATH`, deshalb absolute Pfade verwenden. Er mu
 - `TranscriptionManager::set_live_active` hält das Modell geladen, solange live transkribiert wird (zählt in `job_active()` mit). Diktieren hat Vorrang: Der Thread wartet, solange `tray::dictation_in_progress`.
 - Log-Hinweis: „Using the meeting's live transcription“ bzw. „Finished the meeting's live transcription“ in `handy.log`.
 
+### Spike: Meeting automatisch erkennen (2026-11-20)
+
+- `docs/spikes/mic-users/`: Core Audio verrät ohne Berechtigung, welche Prozesse gerade das Mikrofon benutzen (macOS 14+, Prozess-Objekte). Getestet mit Teams und Handy, Ergebnis im README des Spikes.
+- Teams nimmt über `com.microsoft.teams2.modulehost` auf, also Präfixe vergleichen, nicht exakte Kennungen. Ein Anruf nimmt auf **und** spielt ab. Handy (`com.pais.handy`) ausnehmen.
+- Geplant: alle 2 s prüfen, bekannte Meeting-Apps per Präfix oder unbekannte Apps mit Aufnahme und Wiedergabe über mehr als ~10 s, dann fragen „Aufnahme starten?“ (nie automatisch aufnehmen, § 201 StGB). Mikrofon ~30 s frei heißt Meeting vorbei.
+
 ### Ideen des Besitzers für später (Reihenfolge offen)
 
 - ~~Stufe 2~~ und ~~Meetings kategorisieren~~: umgesetzt, siehe oben.

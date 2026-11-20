@@ -183,6 +183,10 @@ Der Hook bekommt nicht den Shell-`PATH`, deshalb absolute Pfade verwenden. Er mu
 - Frage-Fenster `meeting/prompt.rs` + `src/meeting-prompt/` (eigener Vite-Eintrag, Fenster `meeting_prompt` in `capabilities/default.json`): auf macOS ein nicht aktivierendes NSPanel oben rechts, damit der Anruf den Fokus behält. „Aufnehmen“ startet online, mit der letzten Themenwahl und dem Titel „<App> HH:MM“.
 - Schalter in `meeting_settings`: `detect_meetings`, `auto_stop_meetings` (beide an, bis abgeschaltet), Bereich „Meetings erkennen“ auf der Meeting-Seite (nur macOS). Unbekannte Apps stehen als „… looks like a call“ in `handy.log`.
 
+### Test von Erkennung, Mitschreiben und Zusammenfassung (2026-11-20)
+
+- Teams-Anruf: Frage nach 4 s, „Aufnehmen“ geklickt, nach dem Auflegen nach 20 s automatisch gestoppt. 12 s nach dem Stopp war die Live-Transkription fertig („Using the meeting's live transcription“), 15 s später die Zusammenfassung (Haiku). Ein echtes langes Meeting steht noch aus.
+
 ### Ideen des Besitzers für später (Reihenfolge offen)
 
 - ~~Stufe 2~~ und ~~Meetings kategorisieren~~: umgesetzt, siehe oben.

@@ -179,7 +179,9 @@ Der Hook bekommt nicht den Shell-`PATH`, deshalb absolute Pfade verwenden. Er mu
 
 - `docs/spikes/mic-users/`: Core Audio verrät ohne Berechtigung, welche Prozesse gerade das Mikrofon benutzen (macOS 14+, Prozess-Objekte). Getestet mit Teams und Handy, Ergebnis im README des Spikes.
 - Teams nimmt über `com.microsoft.teams2.modulehost` auf, also Präfixe vergleichen, nicht exakte Kennungen. Ein Anruf nimmt auf **und** spielt ab. Handy (`com.pais.handy`) ausnehmen.
-- Geplant: alle 2 s prüfen, bekannte Meeting-Apps per Präfix oder unbekannte Apps mit Aufnahme und Wiedergabe über mehr als ~10 s, dann fragen „Aufnahme starten?“ (nie automatisch aufnehmen, § 201 StGB). Mikrofon ~30 s frei heißt Meeting vorbei.
+- **Umgesetzt (2026-11-20, noch nicht vom Besitzer getestet):** `meeting/mic_users.rs` (FFI wie im Spike), `meeting/detect.rs` (`Detector`: bekannte Apps per Präfix nach 4 s, unbekannte mit Aufnahme und Wiedergabe nach 10 s, Frage verschwindet nach 60 s oder mit dem Anruf, „Ignorieren“ gilt für den ganzen Anruf, `END_GRACE` 20 s bis zum automatischen Stopp eines über die Frage gestarteten Meetings). `MeetingManager::start_detection` prüft alle 2 s im Thread `meeting-detection`.
+- Frage-Fenster `meeting/prompt.rs` + `src/meeting-prompt/` (eigener Vite-Eintrag, Fenster `meeting_prompt` in `capabilities/default.json`): auf macOS ein nicht aktivierendes NSPanel oben rechts, damit der Anruf den Fokus behält. „Aufnehmen“ startet online, mit der letzten Themenwahl und dem Titel „<App> HH:MM“.
+- Schalter in `meeting_settings`: `detect_meetings`, `auto_stop_meetings` (beide an, bis abgeschaltet), Bereich „Meetings erkennen“ auf der Meeting-Seite (nur macOS). Unbekannte Apps stehen als „… looks like a call“ in `handy.log`.
 
 ### Ideen des Besitzers für später (Reihenfolge offen)
 

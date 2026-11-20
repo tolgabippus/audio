@@ -540,6 +540,15 @@
           "haiku": "Haiku: schneller, spart Kontingent",
           "opus": "Opus: am gründlichsten, braucht am meisten"
         }
+      },
+      "detection": {
+        "title": "Meetings erkennen",
+        "description": "Handy merkt, wenn Zoom, Teams, Meet oder ein anderer Anruf dein Mikrofon benutzt, und fragt, ob es aufnehmen soll. Ohne Nachfrage nimmt es nie auf.",
+        "enabled": "Meetings erkennen",
+        "enabledDescription": "Fragen, ob aufgenommen werden soll, wenn ein Anruf beginnt.",
+        "autoStop": "Beim Ende des Anrufs stoppen",
+        "autoStopDescription": "Ein über die Frage gestartetes Meeting stoppt, sobald seine App das Mikrofon 20 Sekunden lang freigibt.",
+        "saveFailed": "Speichern fehlgeschlagen: {{error}}"
       }
     },
     "models": {
@@ -1148,5 +1157,11 @@
     "learnMore": "So behebst du das",
     "recorderBlocked": "Tastenkürzel können gerade nicht aufgezeichnet werden — macOS Secure Input blockiert Tastenereignisse. Behebe zuerst die Secure-Input-Warnung.",
     "dismiss": "Ausblenden"
+  },
+  "meetingPrompt": {
+    "title": "{{app}}-Anruf erkannt",
+    "consent": "Nur mit Zustimmung aller aufnehmen.",
+    "record": "Aufnehmen",
+    "ignore": "Ignorieren"
   }
 }

@@ -1202,6 +1202,47 @@ async setSummaryModel(model: SummaryModel) : Promise<Result<null, string>> {
 }
 },
 /**
+ * The call Handy is asking about, if it is asking.
+ */
+async getMeetingPrompt() : Promise<MeetingPrompt | null> {
+    return await TAURI_INVOKE("get_meeting_prompt");
+},
+/**
+ * Records the call Handy asked about, or leaves it be.
+ */
+async answerMeetingPrompt(record: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("answer_meeting_prompt", { record }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getDetectionSettings() : Promise<Result<DetectionSettings, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_detection_settings") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setDetectMeetings(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_detect_meetings", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setAutoStopMeetings(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_auto_stop_meetings", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Checks that Claude Code runs and is signed in, with a one-word request.
  */
 async checkClaude() : Promise<Result<null, string>> {
@@ -1265,6 +1306,7 @@ async dismissOverlayNotice() : Promise<void> {
 
 export const events = __makeEvents__<{
 historyUpdatePayload: HistoryUpdatePayload,
+meetingPromptEvent: MeetingPromptEvent,
 meetingState: MeetingState,
 meetingSummaryEvent: MeetingSummaryEvent,
 noticesChanged: NoticesChanged,
@@ -1275,6 +1317,7 @@ transcriptionCompleteEvent: TranscriptionCompleteEvent,
 transcriptionJob: TranscriptionJob
 }>({
 historyUpdatePayload: "history-update-payload",
+meetingPromptEvent: "meeting-prompt-event",
 meetingState: "meeting-state",
 meetingSummaryEvent: "meeting-summary-event",
 noticesChanged: "notices-changed",
@@ -1417,6 +1460,10 @@ export type ChineseScript =
 "traditional_hk"
 export type ClipboardHandling = "dont_modify" | "copy_to_clipboard"
 export type CustomSounds = { start: boolean; stop: boolean }
+/**
+ * Whether calls are noticed, and whether their meetings stop on their own.
+ */
+export type DetectionSettings = { enabled: boolean; auto_stop: boolean }
 export type GpuDeviceOption = { id: string; name: string; total_vram_mb: number }
 export type HistoryEntry = { id: number; file_name: string; timestamp: number; saved: boolean; title: string; transcription_text: string; post_processed_text: string | null; post_process_prompt: string | null; post_process_requested: boolean; 
 /**
@@ -1548,6 +1595,18 @@ export type MeetingKind =
  * Everyone in one room: only the microphone.
  */
 "on_site"
+/**
+ * A call Handy noticed and asks about.
+ */
+export type MeetingPrompt = { 
+/**
+ * The app the call is in, such as "Teams".
+ */
+app_name: string }
+/**
+ * The question shown, or `None` once it is gone.
+ */
+export type MeetingPromptEvent = { prompt: MeetingPrompt | null }
 /**
  * How the next meeting starts: from the Meeting page, or the shortcut and
  * tray, which reuse what the page last started with.

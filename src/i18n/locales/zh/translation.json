@@ -540,6 +540,15 @@
           "haiku": "Haiku: faster, uses less",
           "opus": "Opus: most thorough, uses most"
         }
+      },
+      "detection": {
+        "title": "Meeting Detection",
+        "description": "Handy notices when Zoom, Teams, Meet or another call uses your microphone and asks whether to record. It never records without asking.",
+        "enabled": "Notice meetings",
+        "enabledDescription": "Ask whether to record when a call starts.",
+        "autoStop": "Stop when the call ends",
+        "autoStopDescription": "A meeting started from the question stops once its app lets go of the microphone for 20 seconds.",
+        "saveFailed": "Failed to save: {{error}}"
       }
     },
     "models": {
@@ -1148,5 +1157,11 @@
     "learnMore": "如何解决",
     "recorderBlocked": "当前无法录制快捷键——macOS 的 Secure Input 正在阻止按键事件。请先解决 Secure Input 警告。",
     "dismiss": "关闭"
+  },
+  "meetingPrompt": {
+    "title": "{{app}} call noticed",
+    "consent": "Record only with everyone's consent.",
+    "record": "Record",
+    "ignore": "Ignore"
   }
 }

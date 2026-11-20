@@ -43,6 +43,8 @@ const LAST_TOPIC_KEY: &str = "last_topic_id";
 const AUTO_SUMMARY_KEY: &str = "auto_summary";
 const CLAUDE_PATH_KEY: &str = "claude_path";
 const SUMMARY_MODEL_KEY: &str = "summary_model";
+const DETECT_KEY: &str = "detect_meetings";
+const AUTO_STOP_KEY: &str = "auto_stop_meetings";
 
 const MS_PER_SECOND: i64 = 1000;
 
@@ -323,6 +325,25 @@ impl MeetingRecords {
             CLAUDE_PATH_KEY,
             path.map(|p| p.to_string_lossy().into_owned()),
         )
+    }
+
+    /// Whether Handy asks to record a call it notices. On until turned off.
+    pub fn detect_meetings(&self) -> Result<bool> {
+        Ok(self.setting(DETECT_KEY)?.as_deref() != Some("false"))
+    }
+
+    pub fn set_detect_meetings(&self, enabled: bool) -> Result<()> {
+        self.set_setting(DETECT_KEY, Some(enabled.to_string()))
+    }
+
+    /// Whether a meeting started from that question stops when its call
+    /// ends. On until turned off.
+    pub fn auto_stop_meetings(&self) -> Result<bool> {
+        Ok(self.setting(AUTO_STOP_KEY)?.as_deref() != Some("false"))
+    }
+
+    pub fn set_auto_stop_meetings(&self, enabled: bool) -> Result<()> {
+        self.set_setting(AUTO_STOP_KEY, Some(enabled.to_string()))
     }
 
     pub fn summary_model(&self) -> Result<SummaryModel> {
@@ -770,6 +791,17 @@ mod tests {
             assert_eq!(records.summary_model().unwrap(), model);
         }
         assert_eq!(SummaryModel::parse("from_the_future"), SummaryModel::Sonnet);
+    }
+
+    #[test]
+    fn detection_and_auto_stop_are_on_until_turned_off() {
+        let (_dir, records) = records();
+        assert!(records.detect_meetings().unwrap());
+        assert!(records.auto_stop_meetings().unwrap());
+        records.set_detect_meetings(false).unwrap();
+        records.set_auto_stop_meetings(false).unwrap();
+        assert!(!records.detect_meetings().unwrap());
+        assert!(!records.auto_stop_meetings().unwrap());
     }
 
     #[test]

@@ -1,0 +1,9 @@
+/* The window is transparent around its card. */
+:root,
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent !important;
+}

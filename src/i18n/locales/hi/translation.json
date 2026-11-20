@@ -540,6 +540,15 @@
           "haiku": "Haiku: faster, uses less",
           "opus": "Opus: most thorough, uses most"
         }
+      },
+      "detection": {
+        "title": "Meeting Detection",
+        "description": "Handy notices when Zoom, Teams, Meet or another call uses your microphone and asks whether to record. It never records without asking.",
+        "enabled": "Notice meetings",
+        "enabledDescription": "Ask whether to record when a call starts.",
+        "autoStop": "Stop when the call ends",
+        "autoStopDescription": "A meeting started from the question stops once its app lets go of the microphone for 20 seconds.",
+        "saveFailed": "Failed to save: {{error}}"
       }
     },
     "models": {
@@ -1148,5 +1157,11 @@
     "learnMore": "इसे कैसे ठीक करें",
     "recorderBlocked": "अभी शॉर्टकट रिकॉर्ड नहीं किए जा सकते — macOS Secure Input कुंजी इवेंट ब्लॉक कर रहा है. पहले Secure Input चेतावनी हल करें.",
     "dismiss": "खारिज करें"
+  },
+  "meetingPrompt": {
+    "title": "{{app}} call noticed",
+    "consent": "Record only with everyone's consent.",
+    "record": "Record",
+    "ignore": "Ignore"
   }
 }

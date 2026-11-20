@@ -7,6 +7,7 @@ import { SettingsGroup } from "../../ui/SettingsGroup";
 import { ExportPanel } from "./ExportPanel";
 import { MeetingDetail } from "./MeetingDetail";
 import { MeetingList } from "./MeetingList";
+import { DetectionPanel } from "./DetectionPanel";
 import { RecordPanel } from "./RecordPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { TopicsPanel } from "./TopicsPanel";
@@ -86,6 +87,7 @@ export const MeetingSettings: React.FC = () => {
         summarizing={summarizing}
       />
       <TopicsPanel topics={topics} meetings={meetings} onChanged={reload} />
+      {osType === "macos" && <DetectionPanel />}
       <SummaryPanel />
       <ExportPanel dir={exportDir} onChanged={setExportDir} />
       <SettingsGroup title={t("settings.meeting.tipsTitle")}>

@@ -10,8 +10,11 @@
 //! kept after that for transcribing each side on its own, and removed with
 //! their History entry.
 
+mod detect;
 mod export;
 mod live;
+mod mic_users;
+pub mod prompt;
 mod records;
 mod summary;
 mod system_audio;
@@ -44,6 +47,7 @@ use crate::managers::transcription::{
 };
 use crate::managers::transcription_jobs::TranscriptionJobManager;
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
+use detect::{Action, Detector};
 use export::{note_path, render_note, ExportLabels};
 use live::{check_complete, LiveTranscription};
 use system_audio::{SystemAudioCapture, SystemAudioOutcome};
@@ -82,6 +86,22 @@ struct Active {
     live: LiveTranscription,
 }
 
+/// How often Handy looks for a call.
+const DETECT_INTERVAL: Duration = Duration::from_secs(2);
+
+/// A call Handy noticed and asks about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct MeetingPrompt {
+    /// The app the call is in, such as "Teams".
+    pub app_name: String,
+}
+
+/// The question shown, or `None` once it is gone.
+#[derive(Clone, Debug, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct MeetingPromptEvent {
+    pub prompt: Option<MeetingPrompt>,
+}
+
 /// A recorded meeting's live transcription, finishing for its job.
 struct PendingLive {
     live: LiveTranscription,
@@ -96,6 +116,8 @@ pub struct MeetingManager {
     /// Live transcriptions of stopped meetings, by id, until their job takes
     /// them.
     live: Mutex<HashMap<String, PendingLive>>,
+    detector: Mutex<Detector>,
+    prompt: Mutex<Option<MeetingPrompt>>,
     /// Ids of the meetings being summarised.
     summarizing: Mutex<HashSet<String>>,
 }
@@ -133,6 +155,8 @@ impl MeetingManager {
             records: MeetingRecords::new(db_path),
             summarizing: Mutex::new(HashSet::new()),
             live: Mutex::new(HashMap::new()),
+            detector: Mutex::new(Detector::default()),
+            prompt: Mutex::new(None),
         })
     }
 
@@ -526,6 +550,122 @@ impl MeetingManager {
         Ok(meeting)
     }
 
+    /// Watches for calls on its own thread for as long as Handy runs.
+    pub fn start_detection(self: &Arc<Self>) {
+        let manager = Arc::clone(self);
+        let spawned = std::thread::Builder::new()
+            .name("meeting-detection".into())
+            .spawn(move || {
+                let mut reported_failure = false;
+                loop {
+                    std::thread::sleep(DETECT_INTERVAL);
+                    if let Err(e) = manager.detect_once() {
+                        // Once, not every two seconds.
+                        if !reported_failure {
+                            warn!("Meeting detection failed: {e}");
+                            reported_failure = true;
+                        }
+                    }
+                }
+            });
+        if let Err(e) = spawned {
+            error!("Failed to start meeting detection: {e}");
+        }
+    }
+
+    fn detect_once(self: &Arc<Self>) -> Result<()> {
+        if !self.records.detect_meetings()? {
+            lock_or_recover(&self.detector).reset();
+            self.set_prompt(None);
+            return Ok(());
+        }
+        let users = mic_users::microphone_users()?;
+        let recording = self.is_recording();
+        let actions = lock_or_recover(&self.detector).observe(Instant::now(), &users, recording);
+        for action in actions {
+            match action {
+                Action::Ask(call) => {
+                    if !call.known {
+                        info!("{} looks like a call (not a known meeting app)", call.key);
+                    }
+                    info!("Noticed a call in {}", call.name);
+                    self.set_prompt(Some(MeetingPrompt {
+                        app_name: call.name,
+                    }));
+                }
+                Action::Withdraw => self.set_prompt(None),
+                Action::Stop => {
+                    if self.records.auto_stop_meetings()? {
+                        info!("The call ended; stopping its meeting recording");
+                        let manager = Arc::clone(self);
+                        std::thread::spawn(move || {
+                            if let Err(e) = manager.stop() {
+                                error!("Failed to stop the meeting after its call: {e}");
+                            }
+                        });
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn set_prompt(&self, prompt: Option<MeetingPrompt>) {
+        {
+            let mut current = lock_or_recover(&self.prompt);
+            if *current == prompt {
+                return;
+            }
+            *current = prompt.clone();
+        }
+        if prompt.is_some() {
+            prompt::show(&self.app);
+        } else {
+            prompt::hide(&self.app);
+        }
+        if let Err(e) = (MeetingPromptEvent { prompt }).emit(&self.app) {
+            error!("Failed to emit the meeting prompt: {e}");
+        }
+    }
+
+    /// The question on screen, if any.
+    pub fn current_prompt(&self) -> Option<MeetingPrompt> {
+        lock_or_recover(&self.prompt).clone()
+    }
+
+    /// The user answered the question: record the call, or leave it be.
+    pub fn answer_prompt(&self, record: bool) -> Result<()> {
+        let Some(prompt) = self.current_prompt() else {
+            return Ok(());
+        };
+        {
+            let mut detector = lock_or_recover(&self.detector);
+            if record {
+                detector.accepted(Instant::now());
+            } else {
+                detector.ignored();
+            }
+        }
+        self.set_prompt(None);
+        if !record || self.is_recording() {
+            return Ok(());
+        }
+        let mut options = self.records.last_start_options().unwrap_or_default();
+        options.kind = MeetingKind::Online;
+        let now = chrono::Local::now().format("%H:%M");
+        options.title = format!("{} {now}", prompt.app_name);
+        if let Err(e) = self.start(options) {
+            error!("Failed to start the meeting from the question: {e}");
+            notices::raise(
+                &self.app,
+                Notice::new(NoticeCode::MeetingRecordingFailed, NoticeSource::Meeting)
+                    .with_detail(e.to_string()),
+            );
+            return Err(e);
+        }
+        Ok(())
+    }
+
     fn live_lock(&self) -> MutexGuard<'_, HashMap<String, PendingLive>> {
         self.live
             .lock()
@@ -542,6 +682,12 @@ impl MeetingManager {
         }
         crate::tray::update_tray_menu(&self.app);
     }
+}
+
+fn lock_or_recover<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Stops the meeting microphone and closes its track; what went wrong, if

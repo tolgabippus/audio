@@ -224,6 +224,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     app_handle.manage(TranscriptionJobManager::new(app_handle));
     let meeting_manager = MeetingManager::new(app_handle);
     app_handle.manage(meeting_manager.clone());
+    meeting_manager.start_detection();
     // A meeting a crash or quit cut short goes to History now.
     std::thread::spawn(move || meeting_manager.recover_unfinished());
 
@@ -403,6 +404,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
 
     // Create the recording overlay window (hidden by default)
     utils::create_recording_overlay(app_handle);
+    // And the window that asks whether to record a call.
+    managers::meeting::prompt::create(app_handle);
 }
 
 #[tauri::command]
@@ -838,6 +841,11 @@ pub fn run(cli_args: CliArgs) {
             commands::meeting::set_auto_summary,
             commands::meeting::set_claude_path,
             commands::meeting::set_summary_model,
+            commands::meeting::get_meeting_prompt,
+            commands::meeting::answer_meeting_prompt,
+            commands::meeting::get_detection_settings,
+            commands::meeting::set_detect_meetings,
+            commands::meeting::set_auto_stop_meetings,
             commands::meeting::check_claude,
             commands::history::update_history_limit,
             commands::history::update_recording_retention_period,
@@ -851,6 +859,7 @@ pub fn run(cli_args: CliArgs) {
             managers::transcription_jobs::TranscriptionJob,
             managers::meeting::MeetingState,
             managers::meeting::MeetingSummaryEvent,
+            managers::meeting::MeetingPromptEvent,
             managers::transcription::StreamTextEvent,
             managers::transcription::StreamPhaseEvent,
             transcription_coordinator::RecordingStateEvent,

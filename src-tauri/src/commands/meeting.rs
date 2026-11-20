@@ -6,8 +6,8 @@ use tauri::{AppHandle, State};
 
 use crate::managers::history::HistoryEntry;
 use crate::managers::meeting::{
-    self, Meeting, MeetingDetails, MeetingManager, MeetingStartOptions, MeetingState, MeetingTopic,
-    SummaryModel, Turn,
+    self, Meeting, MeetingDetails, MeetingManager, MeetingPrompt, MeetingStartOptions,
+    MeetingState, MeetingTopic, SummaryModel, Turn,
 };
 
 fn text<T>(result: anyhow::Result<T>) -> Result<T, String> {
@@ -279,4 +279,62 @@ pub async fn check_claude(meetings: State<'_, Arc<MeetingManager>>) -> Result<()
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())
+}
+
+/// The call Handy is asking about, if it is asking.
+#[tauri::command]
+#[specta::specta]
+pub fn get_meeting_prompt(meetings: State<'_, Arc<MeetingManager>>) -> Option<MeetingPrompt> {
+    meetings.current_prompt()
+}
+
+/// Records the call Handy asked about, or leaves it be.
+#[tauri::command]
+#[specta::specta]
+pub async fn answer_meeting_prompt(
+    meetings: State<'_, Arc<MeetingManager>>,
+    record: bool,
+) -> Result<(), String> {
+    let meetings = Arc::clone(&meetings);
+    tauri::async_runtime::spawn_blocking(move || meetings.answer_prompt(record))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Whether calls are noticed, and whether their meetings stop on their own.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+pub struct DetectionSettings {
+    pub enabled: bool,
+    pub auto_stop: bool,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn get_detection_settings(
+    meetings: State<'_, Arc<MeetingManager>>,
+) -> Result<DetectionSettings, String> {
+    let records = meetings.records();
+    Ok(DetectionSettings {
+        enabled: text(records.detect_meetings())?,
+        auto_stop: text(records.auto_stop_meetings())?,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_detect_meetings(
+    meetings: State<'_, Arc<MeetingManager>>,
+    enabled: bool,
+) -> Result<(), String> {
+    text(meetings.records().set_detect_meetings(enabled))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_auto_stop_meetings(
+    meetings: State<'_, Arc<MeetingManager>>,
+    enabled: bool,
+) -> Result<(), String> {
+    text(meetings.records().set_auto_stop_meetings(enabled))
 }

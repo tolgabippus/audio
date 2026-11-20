@@ -40,7 +40,7 @@ mod job;
 mod live;
 pub mod policy;
 
-pub use job::{ChunkControl, TimedText};
+pub use job::{ChunkControl, TimedSession, TimedText, TimedTranscription};
 
 const STREAM_PERF_LOG_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -275,6 +275,9 @@ pub struct TranscriptionManager {
     /// True while a background job is queued or running. It holds the model,
     /// so one transcript is never written by two models.
     job_active: Arc<AtomicBool>,
+    /// True while a meeting is transcribed as it is recorded; holds the
+    /// model the same way.
+    live_active: Arc<AtomicBool>,
     /// Handy's spoken-language detector, loaded in this process on first
     /// use and unloaded with the model.
     language_detector: Arc<LanguageDetector>,
@@ -298,6 +301,7 @@ impl TranscriptionManager {
             next_stream_worker_id: Arc::new(AtomicU64::new(1)),
             active_stream_worker: Arc::new(AtomicU64::new(0)),
             job_active: Arc::new(AtomicBool::new(false)),
+            live_active: Arc::new(AtomicBool::new(false)),
             language_detector: Arc::new(LanguageDetector::default()),
         };
 
@@ -763,9 +767,14 @@ impl TranscriptionManager {
         self.engine.loaded().map(|info| info.backend)
     }
 
-    /// Whether a file job is queued or running, which holds the model.
+    /// Whether a file job is queued or running, or a meeting is transcribed
+    /// as it records; either holds the model.
     pub fn job_active(&self) -> bool {
-        self.job_active.load(Ordering::Acquire)
+        self.job_active.load(Ordering::Acquire) || self.live_active.load(Ordering::Acquire)
+    }
+
+    pub fn set_live_active(&self, active: bool) {
+        self.live_active.store(active, Ordering::Release);
     }
 
     pub fn set_job_active(&self, active: bool) {

@@ -71,6 +71,14 @@ impl TrackWriter {
         self.written
     }
 
+    /// Writes what is buffered and the header now, rather than on the next
+    /// interval.
+    #[cfg(test)]
+    pub fn flush(&mut self) -> Result<()> {
+        self.writer.flush()?;
+        Ok(())
+    }
+
     pub fn finalize(self) -> Result<()> {
         self.writer.finalize()?;
         Ok(())

@@ -11,6 +11,7 @@
 //! their History entry.
 
 mod export;
+mod live;
 mod records;
 mod summary;
 mod system_audio;
@@ -28,7 +29,7 @@ use handy_recorder::{AudioChunk, EndReason, Recorder, RecorderConfig, Sink};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -39,11 +40,12 @@ use crate::audio_toolkit::{read_wav_samples, save_wav_file};
 use crate::managers::audio::AudioRecordingManager;
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::transcription::{
-    ChunkControl, TimedText, Transcription, TranscriptionManager,
+    ChunkControl, TimedText, TimedTranscription, Transcription, TranscriptionManager,
 };
 use crate::managers::transcription_jobs::TranscriptionJobManager;
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use export::{note_path, render_note, ExportLabels};
+use live::{check_complete, LiveTranscription};
 use system_audio::{SystemAudioCapture, SystemAudioOutcome};
 use track::{mix_tracks, TrackWriter};
 use transcript::{drop_echo, format_transcript, merge_turns, SpeakerLabels};
@@ -77,12 +79,23 @@ struct Active {
     microphone: Result<Recorder<MicSink>, String>,
     /// `None` on site, where only the microphone records.
     system: Option<SystemAudioCapture>,
+    live: LiveTranscription,
+}
+
+/// A recorded meeting's live transcription, finishing for its job.
+struct PendingLive {
+    live: LiveTranscription,
+    has_microphone: bool,
+    has_system: bool,
 }
 
 pub struct MeetingManager {
     app: AppHandle,
     active: Mutex<Option<Active>>,
     records: MeetingRecords,
+    /// Live transcriptions of stopped meetings, by id, until their job takes
+    /// them.
+    live: Mutex<HashMap<String, PendingLive>>,
     /// Ids of the meetings being summarised.
     summarizing: Mutex<HashSet<String>>,
 }
@@ -119,6 +132,7 @@ impl MeetingManager {
             active: Mutex::new(None),
             records: MeetingRecords::new(db_path),
             summarizing: Mutex::new(HashSet::new()),
+            live: Mutex::new(HashMap::new()),
         })
     }
 
@@ -276,6 +290,11 @@ impl MeetingManager {
             return Err(anyhow!("{problem}"));
         }
         let microphone_problem = microphone.as_ref().err().cloned();
+        let live = LiveTranscription::start(
+            &self.app,
+            microphone.is_ok().then(|| dir.join(MIC_TRACK)),
+            system.is_some().then(|| dir.join(SYSTEM_TRACK)),
+        );
 
         if let Err(e) = self
             .records
@@ -292,6 +311,7 @@ impl MeetingManager {
             started_at_ms,
             microphone,
             system,
+            live,
         });
         // Raising a notice rebuilds the tray, which reads this lock.
         drop(active);
@@ -336,7 +356,18 @@ impl MeetingManager {
             Ok(recorder) => stop_microphone(recorder),
             Err(problem) => Some(problem.clone()),
         };
+        let has_microphone = active.microphone.is_ok();
         let system = active.system.map(SystemAudioCapture::finish);
+        // Both tracks are closed: the live transcription reads their rest.
+        active.live.recording_ended();
+        self.live_lock().insert(
+            active.id.clone(),
+            PendingLive {
+                live: active.live,
+                has_microphone,
+                has_system: system.is_some(),
+            },
+        );
         if let Some(system) = system.as_ref().filter(|s| s.dropped_packets > 0) {
             warn!(
                 "System audio lost {} packets during the meeting",
@@ -495,6 +526,16 @@ impl MeetingManager {
         Ok(meeting)
     }
 
+    fn live_lock(&self) -> MutexGuard<'_, HashMap<String, PendingLive>> {
+        self.live
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn take_live(&self, id: &str) -> Option<PendingLive> {
+        self.live_lock().remove(id)
+    }
+
     fn changed(&self) {
         if let Err(e) = self.state().emit(&self.app) {
             error!("Failed to emit meeting state: {e}");
@@ -606,6 +647,35 @@ fn transcribe_dir(
     dir: &Path,
     control: &dyn ChunkControl,
 ) -> Result<Option<Transcription>> {
+    // A meeting just recorded was transcribed while it ran: only its end is
+    // left. Transcribing again always starts over.
+    let id = dir.file_name().map(|n| n.to_string_lossy().into_owned());
+    let pending = id.and_then(|id| app.state::<Arc<MeetingManager>>().take_live(&id));
+    if let Some(pending) = pending {
+        match pending.live.wait(control) {
+            Ok(None) => return Ok(None),
+            Ok(Some(result)) => {
+                match check_complete(&result, pending.has_microphone, pending.has_system) {
+                    Ok(()) => {
+                        info!("Using the meeting's live transcription");
+                        let none = || TimedTranscription {
+                            texts: Vec::new(),
+                            language: None,
+                        };
+                        return Ok(Some(finish_turns(
+                            app,
+                            dir,
+                            result.microphone.unwrap_or_else(none),
+                            result.system.unwrap_or_else(none),
+                        )));
+                    }
+                    Err(e) => warn!("{e}; transcribing the tracks instead"),
+                }
+            }
+            Err(e) => warn!("The live transcription failed, transcribing the tracks instead: {e}"),
+        }
+    }
+
     let read = |name: &str| -> Result<Vec<f32>> {
         let path = dir.join(name);
         if !path.exists() {
@@ -644,7 +714,17 @@ fn transcribe_dir(
     else {
         return Ok(None);
     };
+    Ok(Some(finish_turns(app, dir, mic, others)))
+}
 
+/// Both sides' stretches as one transcript by speaker, saved with the
+/// meeting.
+fn finish_turns(
+    app: &AppHandle,
+    dir: &Path,
+    mic: TimedTranscription,
+    others: TimedTranscription,
+) -> Transcription {
     // The side that said more decides the language History shows.
     let language = if spoken_chars(&mic.texts) >= spoken_chars(&others.texts) {
         mic.language.or(others.language)
@@ -666,10 +746,10 @@ fn transcribe_dir(
         you: &strings.meeting_speaker_you,
         others: &strings.meeting_speaker_others,
     };
-    Ok(Some(Transcription {
+    Transcription {
         text: format_transcript(&turns, &labels),
         language,
-    }))
+    }
 }
 
 /// The meeting's transcript by speaker, if it was transcribed from its

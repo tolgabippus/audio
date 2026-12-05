@@ -6,6 +6,7 @@ import { useOsType } from "@/hooks/useOsType";
 import { Button } from "../../ui/Button";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { ShortcutInput } from "../ShortcutInput";
+import { CalendarPanel } from "./CalendarPanel";
 import { DetectionPanel } from "./DetectionPanel";
 import { ExportPanel } from "./ExportPanel";
 import { SummaryPanel } from "./SummaryPanel";
@@ -70,6 +71,7 @@ export const MeetingOptions: React.FC<MeetingOptionsProps> = ({
         meetings={meetings}
         onChanged={onTopicsChanged}
       />
+      {osType === "macos" && <CalendarPanel />}
       {osType === "macos" && <DetectionPanel />}
       <SummaryPanel />
       <ExportPanel dir={exportDir} onChanged={onExportDirChanged} />

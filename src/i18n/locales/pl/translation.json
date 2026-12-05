@@ -560,6 +560,23 @@
         "created": "Created",
         "filter": "Filter by topic",
         "clearFilter": "Clear search and filter"
+      },
+      "calendar": {
+        "title": "Calendar",
+        "description": "Handy reads the calendars on your Mac (including Google or Outlook accounts added to the Calendar app) to list upcoming events and to name a recording after the event under way, with its participants. It only reads, and nothing leaves your Mac.",
+        "connectTitle": "Connect your calendar",
+        "connectDescription": "See upcoming events here and name recordings after them automatically.",
+        "connect": "Connect Calendar",
+        "connectFailed": "Failed to connect the calendar: {{error}}",
+        "denied": "Handy may not read your calendars. Allow it in System Settings → Privacy & Security → Calendars.",
+        "upcoming": "Upcoming events",
+        "choose": "Choose calendars",
+        "none": "No more events today or tomorrow.",
+        "record": "Record",
+        "enabled": "Use calendar",
+        "enabledDescription": "List upcoming events and name recordings after the event under way.",
+        "which": "Calendars to use",
+        "saveFailed": "Failed to save: {{error}}"
       }
     },
     "models": {

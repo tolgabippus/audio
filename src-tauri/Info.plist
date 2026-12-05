@@ -4,6 +4,10 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Request microphone access to transcribe audio locally</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Name meeting recordings after your calendar events and list upcoming ones. Handy only reads your calendars, and nothing leaves your Mac.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Name meeting recordings after your calendar events and list upcoming ones. Handy only reads your calendars, and nothing leaves your Mac.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Record system audio for meeting recordings, transcribed locally</string>
 </dict>

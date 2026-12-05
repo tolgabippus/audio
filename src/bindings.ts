@@ -1242,6 +1242,52 @@ async setAutoStopMeetings(enabled: boolean) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async getCalendarStatus() : Promise<Result<CalendarStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_calendar_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Asks macOS for the calendars, if it still asks, and uses them if given.
+ */
+async connectCalendar() : Promise<Result<CalendarStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("connect_calendar") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setCalendarEnabled(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_calendar_enabled", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setCalendarShown(id: string, shown: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_calendar_shown", { id, shown }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Today's and tomorrow's events still to come; empty unless connected.
+ */
+async getUpcomingEvents() : Promise<Result<CalendarEvent[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_upcoming_events") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * Checks that Claude Code runs and is signed in, with a one-word request.
  */
@@ -1442,6 +1488,35 @@ export type AutoUnavailableReason =
 export type AvailableAccelerators = { transcribe: string[]; gpu_devices: GpuDeviceOption[] }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 /**
+ * Whether Handy may read the calendars.
+ */
+export type CalendarAccess = 
+/**
+ * Never asked.
+ */
+"not_determined" | 
+/**
+ * Refused, or restricted by the Mac's management.
+ */
+"denied" | "granted" | 
+/**
+ * No calendars on this system.
+ */
+"unsupported"
+/**
+ * A calendar and whether its events are used.
+ */
+export type CalendarChoice = { id: string; title: string; source: string; shown: boolean }
+export type CalendarEvent = { id: string; title: string; start_ms: number; end_ms: number; all_day: boolean; calendar_id: string; calendar_title: string; 
+/**
+ * Everyone invited except the user.
+ */
+attendees: string[] }
+/**
+ * Whether the Mac's calendars are connected, and which are used.
+ */
+export type CalendarStatus = { access: CalendarAccess; enabled: boolean; calendars: CalendarChoice[] }
+/**
  * Script applied to Mandarin and Cantonese output. Traditional carries its region
  * (Taiwan vs Hong Kong forms, e.g. 裡/裏) rather than guessing it.
  */
@@ -1602,7 +1677,11 @@ export type MeetingPrompt = {
 /**
  * The app the call is in, such as "Teams".
  */
-app_name: string }
+app_name: string; 
+/**
+ * The calendar event under way, if there is one.
+ */
+event_title: string | null }
 /**
  * The question shown, or `None` once it is gone.
  */
@@ -1611,7 +1690,11 @@ export type MeetingPromptEvent = { prompt: MeetingPrompt | null }
  * How the next meeting starts: from the Meeting page, or the shortcut and
  * tray, which reuse what the page last started with.
  */
-export type MeetingStartOptions = { kind: MeetingKind; topic_id: number | null; title: string }
+export type MeetingStartOptions = { kind: MeetingKind; topic_id: number | null; title: string; 
+/**
+ * Names, separated by commas; filled from the calendar when empty.
+ */
+participants?: string }
 /**
  * Whether a meeting is being recorded, and since when.
  */

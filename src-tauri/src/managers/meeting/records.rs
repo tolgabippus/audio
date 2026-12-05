@@ -8,6 +8,7 @@ use log::{info, warn};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 const SCHEMA: &str = "
@@ -45,6 +46,9 @@ const CLAUDE_PATH_KEY: &str = "claude_path";
 const SUMMARY_MODEL_KEY: &str = "summary_model";
 const DETECT_KEY: &str = "detect_meetings";
 const AUTO_STOP_KEY: &str = "auto_stop_meetings";
+const CALENDAR_KEY: &str = "calendar_enabled";
+/// Calendars left out, as a JSON list of ids: a calendar added later shows.
+const CALENDAR_HIDDEN_KEY: &str = "calendar_hidden";
 
 const MS_PER_SECOND: i64 = 1000;
 
@@ -151,6 +155,9 @@ pub struct MeetingStartOptions {
     pub kind: MeetingKind,
     pub topic_id: Option<i64>,
     pub title: String,
+    /// Names, separated by commas; filled from the calendar when empty.
+    #[serde(default)]
+    pub participants: String,
 }
 
 pub struct MeetingRecords {
@@ -346,6 +353,37 @@ impl MeetingRecords {
         self.set_setting(AUTO_STOP_KEY, Some(enabled.to_string()))
     }
 
+    /// Whether the Mac's calendars name meetings. Off until connected.
+    pub fn calendar_enabled(&self) -> Result<bool> {
+        Ok(self.setting(CALENDAR_KEY)?.as_deref() == Some("true"))
+    }
+
+    pub fn set_calendar_enabled(&self, enabled: bool) -> Result<()> {
+        self.set_setting(CALENDAR_KEY, Some(enabled.to_string()))
+    }
+
+    /// Ids of the calendars left out.
+    pub fn hidden_calendars(&self) -> Result<HashSet<String>> {
+        Ok(self
+            .setting(CALENDAR_HIDDEN_KEY)?
+            .and_then(|json| serde_json::from_str::<Vec<String>>(&json).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .collect())
+    }
+
+    pub fn set_calendar_shown(&self, id: &str, shown: bool) -> Result<()> {
+        let mut hidden = self.hidden_calendars()?;
+        if shown {
+            hidden.remove(id);
+        } else {
+            hidden.insert(id.to_string());
+        }
+        let mut list: Vec<String> = hidden.into_iter().collect();
+        list.sort();
+        self.set_setting(CALENDAR_HIDDEN_KEY, Some(serde_json::to_string(&list)?))
+    }
+
     pub fn summary_model(&self) -> Result<SummaryModel> {
         Ok(self
             .setting(SUMMARY_MODEL_KEY)?
@@ -466,7 +504,7 @@ impl MeetingRecords {
         Ok(MeetingStartOptions {
             kind,
             topic_id,
-            title: String::new(),
+            ..Default::default()
         })
     }
 
@@ -501,15 +539,17 @@ fn insert_with(
     options: &MeetingStartOptions,
 ) -> Result<()> {
     conn.execute(
-        "INSERT OR IGNORE INTO meetings (id, file_name, title, topic_id, kind, started_at_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT OR IGNORE INTO meetings
+             (id, file_name, title, topic_id, kind, started_at_ms, participants)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             id,
             file_name,
             options.title.trim(),
             options.topic_id,
             options.kind.as_str(),
-            started_at_ms
+            started_at_ms,
+            options.participants.trim()
         ],
     )?;
     Ok(())
@@ -675,6 +715,7 @@ mod tests {
             kind: MeetingKind::OnSite,
             topic_id: Some(topic.id),
             title: "Kickoff".into(),
+            ..Default::default()
         };
         records
             .insert("1", "handy-meeting-1.wav", 1, &options)
@@ -802,6 +843,36 @@ mod tests {
         records.set_auto_stop_meetings(false).unwrap();
         assert!(!records.detect_meetings().unwrap());
         assert!(!records.auto_stop_meetings().unwrap());
+    }
+
+    #[test]
+    fn calendars_are_off_until_connected_and_can_be_hidden() {
+        let (_dir, records) = records();
+        assert!(!records.calendar_enabled().unwrap());
+        records.set_calendar_enabled(true).unwrap();
+        assert!(records.calendar_enabled().unwrap());
+        assert!(records.hidden_calendars().unwrap().is_empty());
+        records.set_calendar_shown("shifts", false).unwrap();
+        records.set_calendar_shown("holidays", false).unwrap();
+        records.set_calendar_shown("holidays", true).unwrap();
+        assert_eq!(
+            records.hidden_calendars().unwrap(),
+            ["shifts".to_string()].into()
+        );
+    }
+
+    #[test]
+    fn participants_given_at_the_start_are_kept() {
+        let (_dir, records) = records();
+        let options = MeetingStartOptions {
+            title: "Kickoff".into(),
+            participants: " Anna, Ben ".into(),
+            ..Default::default()
+        };
+        records
+            .insert("3", "handy-meeting-3.wav", 3, &options)
+            .unwrap();
+        assert_eq!(records.get("3").unwrap().unwrap().participants, "Anna, Ben");
     }
 
     #[test]

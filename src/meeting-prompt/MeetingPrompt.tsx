@@ -39,6 +39,9 @@ export const MeetingPrompt: React.FC = () => {
             <Circle className="w-3 h-3 fill-error text-error" />
             {t("meetingPrompt.title", { app: prompt.app_name })}
           </p>
+          {prompt.event_title && (
+            <p className="mt-0.5 truncate text-sm">{prompt.event_title}</p>
+          )}
           <p className="mt-1 flex items-start gap-1.5 text-xs text-ink-2">
             <ShieldCheck className="w-3.5 h-3.5 mt-px shrink-0" />
             {t("meetingPrompt.consent")}

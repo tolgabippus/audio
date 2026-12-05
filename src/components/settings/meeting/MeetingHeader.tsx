@@ -79,7 +79,13 @@ export const MeetingHeader: React.FC<MeetingHeaderProps> = ({
   const start = async () => {
     setSaved(false);
     setPending("starting");
-    const options: MeetingStartOptions = { kind, topic_id: topicId, title };
+    const options: MeetingStartOptions = {
+      kind,
+      topic_id: topicId,
+      title,
+      // Filled from the calendar event under way, if there is one.
+      participants: "",
+    };
     const result = await commands.startMeeting(options);
     setPending(null);
     if (result.status === "error") {

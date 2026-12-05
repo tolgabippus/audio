@@ -560,6 +560,23 @@
         "created": "Erstellt",
         "filter": "Nach Thema filtern",
         "clearFilter": "Suche und Filter zurücksetzen"
+      },
+      "calendar": {
+        "title": "Kalender",
+        "description": "Handy liest die Kalender auf deinem Mac (auch Google- oder Outlook-Konten aus der Kalender-App), zeigt anstehende Termine und benennt eine Aufnahme nach dem laufenden Termin, mit dessen Teilnehmern. Es liest nur, und nichts verlässt deinen Mac.",
+        "connectTitle": "Kalender verbinden",
+        "connectDescription": "Anstehende Termine hier sehen und Aufnahmen automatisch danach benennen.",
+        "connect": "Kalender verbinden",
+        "connectFailed": "Der Kalender konnte nicht verbunden werden: {{error}}",
+        "denied": "Handy darf deine Kalender nicht lesen. Erlaube es unter Systemeinstellungen → Datenschutz & Sicherheit → Kalender.",
+        "upcoming": "Anstehende Termine",
+        "choose": "Kalender auswählen",
+        "none": "Heute und morgen keine Termine mehr.",
+        "record": "Aufnehmen",
+        "enabled": "Kalender nutzen",
+        "enabledDescription": "Anstehende Termine zeigen und Aufnahmen nach dem laufenden Termin benennen.",
+        "which": "Diese Kalender nutzen",
+        "saveFailed": "Speichern fehlgeschlagen: {{error}}"
       }
     },
     "models": {

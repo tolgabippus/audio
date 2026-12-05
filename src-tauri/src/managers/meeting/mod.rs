@@ -10,6 +10,7 @@
 //! kept after that for transcribing each side on its own, and removed with
 //! their History entry.
 
+pub mod calendar;
 mod detect;
 mod export;
 mod live;
@@ -89,11 +90,20 @@ struct Active {
 /// How often Handy looks for a call.
 const DETECT_INTERVAL: Duration = Duration::from_secs(2);
 
+/// How far ahead upcoming events are listed: today and tomorrow.
+const UPCOMING_DAYS: i64 = 2;
+/// How many upcoming events are listed.
+const UPCOMING_LIMIT: usize = 6;
+/// Calendar events this long ago are still read, for one under way.
+const EVENT_LOOKBACK_MS: i64 = 12 * 60 * 60 * 1000;
+
 /// A call Handy noticed and asks about.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct MeetingPrompt {
     /// The app the call is in, such as "Teams".
     pub app_name: String,
+    /// The calendar event under way, if there is one.
+    pub event_title: Option<String>,
 }
 
 /// The question shown, or `None` once it is gone.
@@ -290,6 +300,8 @@ impl MeetingManager {
     /// warning: the system audio still makes a useful recording. On site it
     /// is all there is, so the meeting doesn't start.
     pub fn start(&self, options: MeetingStartOptions) -> Result<MeetingState> {
+        // Read before the lock: a calendar can be slow.
+        let options = self.with_calendar(options);
         let mut active = self.lock();
         if active.is_some() {
             return Err(anyhow!("A meeting is already being recorded"));
@@ -591,6 +603,7 @@ impl MeetingManager {
                     info!("Noticed a call in {}", call.name);
                     self.set_prompt(Some(MeetingPrompt {
                         app_name: call.name,
+                        event_title: self.event_now().map(|e| e.title),
                     }));
                 }
                 Action::Withdraw => self.set_prompt(None),
@@ -653,7 +666,10 @@ impl MeetingManager {
         let mut options = self.records.last_start_options().unwrap_or_default();
         options.kind = MeetingKind::Online;
         let now = chrono::Local::now().format("%H:%M");
-        options.title = format!("{} {now}", prompt.app_name);
+        options.title = prompt
+            .event_title
+            .clone()
+            .unwrap_or_else(|| format!("{} {now}", prompt.app_name));
         if let Err(e) = self.start(options) {
             error!("Failed to start the meeting from the question: {e}");
             notices::raise(
@@ -664,6 +680,54 @@ impl MeetingManager {
             return Err(e);
         }
         Ok(())
+    }
+
+    /// The calendar event under way, if calendars are connected.
+    pub fn event_now(&self) -> Option<calendar::CalendarEvent> {
+        if !self.records.calendar_enabled().unwrap_or(false) {
+            return None;
+        }
+        let hidden = self.records.hidden_calendars().unwrap_or_default();
+        let now = chrono::Utc::now().timestamp_millis();
+        let events = calendar::events(now - EVENT_LOOKBACK_MS, now + calendar::EARLY_START_MS);
+        calendar::current_event(&events, now, &hidden).cloned()
+    }
+
+    /// The events of today and tomorrow still to come or under way;
+    /// nothing unless calendars are connected.
+    pub fn upcoming_events(&self) -> Vec<calendar::CalendarEvent> {
+        if !self.records.calendar_enabled().unwrap_or(false) {
+            return Vec::new();
+        }
+        let hidden = self.records.hidden_calendars().unwrap_or_default();
+        let now = chrono::Local::now();
+        let start_of_today = now
+            .date_naive()
+            .and_hms_opt(0, 0, 0)
+            .and_then(|t| t.and_local_timezone(chrono::Local).single())
+            .map(|t| t.timestamp_millis())
+            .unwrap_or_else(|| now.timestamp_millis());
+        let end = start_of_today + UPCOMING_DAYS * 24 * 60 * 60 * 1000;
+        let events = calendar::events(start_of_today, end);
+        calendar::upcoming(events, now.timestamp_millis(), &hidden, UPCOMING_LIMIT)
+    }
+
+    /// Fills an empty title and participants from the event under way.
+    fn with_calendar(&self, mut options: MeetingStartOptions) -> MeetingStartOptions {
+        if !options.title.trim().is_empty() && !options.participants.trim().is_empty() {
+            return options;
+        }
+        let Some(event) = self.event_now() else {
+            return options;
+        };
+        info!("The meeting belongs to a calendar event");
+        if options.title.trim().is_empty() {
+            options.title = event.title;
+        }
+        if options.participants.trim().is_empty() {
+            options.participants = event.attendees.join(", ");
+        }
+        options
     }
 
     fn live_lock(&self) -> MutexGuard<'_, HashMap<String, PendingLive>> {

@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
+import { useOsType } from "@/hooks/useOsType";
 import { MeetingDetail } from "./MeetingDetail";
 import { MeetingHeader } from "./MeetingHeader";
 import { MeetingOptions } from "./MeetingOptions";
 import { MeetingTable } from "./MeetingTable";
+import { UpcomingEvents } from "./UpcomingEvents";
 import { useMeetings } from "./useMeetings";
 
 /** The folder meetings are exported to, as the backend has it. */
@@ -26,6 +28,7 @@ type View =
 /** The Meeting page: the meetings, one meeting, or their settings. */
 export const MeetingSettings: React.FC = () => {
   const { t } = useTranslation();
+  const osType = useOsType();
   const {
     meetings,
     topics,
@@ -87,6 +90,9 @@ export const MeetingSettings: React.FC = () => {
         onTopicsChanged={reload}
         onOpenSettings={() => setView({ name: "settings" })}
       />
+      {osType === "macos" && (
+        <UpcomingEvents onOpenSettings={() => setView({ name: "settings" })} />
+      )}
       {error && (
         <p className="text-sm text-error">
           {t("settings.meeting.list.loadFailed", { error })}

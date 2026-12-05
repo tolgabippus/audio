@@ -5,6 +5,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, State};
 
 use crate::managers::history::HistoryEntry;
+use crate::managers::meeting::calendar::{self, CalendarAccess, CalendarEvent};
 use crate::managers::meeting::{
     self, Meeting, MeetingDetails, MeetingManager, MeetingPrompt, MeetingStartOptions,
     MeetingState, MeetingTopic, SummaryModel, Turn,
@@ -337,4 +338,100 @@ pub fn set_auto_stop_meetings(
     enabled: bool,
 ) -> Result<(), String> {
     text(meetings.records().set_auto_stop_meetings(enabled))
+}
+
+/// A calendar and whether its events are used.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+pub struct CalendarChoice {
+    pub id: String,
+    pub title: String,
+    pub source: String,
+    pub shown: bool,
+}
+
+/// Whether the Mac's calendars are connected, and which are used.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+pub struct CalendarStatus {
+    pub access: CalendarAccess,
+    pub enabled: bool,
+    pub calendars: Vec<CalendarChoice>,
+}
+
+fn calendar_status(meetings: &MeetingManager) -> anyhow::Result<CalendarStatus> {
+    let records = meetings.records();
+    let hidden = records.hidden_calendars()?;
+    Ok(CalendarStatus {
+        access: calendar::access(),
+        enabled: records.calendar_enabled()?,
+        calendars: calendar::calendars()
+            .into_iter()
+            .map(|c| CalendarChoice {
+                shown: !hidden.contains(&c.id),
+                id: c.id,
+                title: c.title,
+                source: c.source,
+            })
+            .collect(),
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_calendar_status(
+    meetings: State<'_, Arc<MeetingManager>>,
+) -> Result<CalendarStatus, String> {
+    let meetings = Arc::clone(&meetings);
+    tauri::async_runtime::spawn_blocking(move || calendar_status(&meetings))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Asks macOS for the calendars, if it still asks, and uses them if given.
+#[tauri::command]
+#[specta::specta]
+pub async fn connect_calendar(
+    meetings: State<'_, Arc<MeetingManager>>,
+) -> Result<CalendarStatus, String> {
+    let meetings = Arc::clone(&meetings);
+    tauri::async_runtime::spawn_blocking(move || {
+        if calendar::request_access()? {
+            meetings.records().set_calendar_enabled(true)?;
+        }
+        calendar_status(&meetings)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_calendar_enabled(
+    meetings: State<'_, Arc<MeetingManager>>,
+    enabled: bool,
+) -> Result<(), String> {
+    text(meetings.records().set_calendar_enabled(enabled))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_calendar_shown(
+    meetings: State<'_, Arc<MeetingManager>>,
+    id: String,
+    shown: bool,
+) -> Result<(), String> {
+    text(meetings.records().set_calendar_shown(&id, shown))
+}
+
+/// Today's and tomorrow's events still to come; empty unless connected.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_upcoming_events(
+    meetings: State<'_, Arc<MeetingManager>>,
+) -> Result<Vec<CalendarEvent>, String> {
+    let meetings = Arc::clone(&meetings);
+    tauri::async_runtime::spawn_blocking(move || meetings.upcoming_events())
+        .await
+        .map_err(|e| e.to_string())
 }

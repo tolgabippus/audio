@@ -549,6 +549,17 @@
         "autoStop": "Beim Ende des Anrufs stoppen",
         "autoStopDescription": "Ein über die Frage gestartetes Meeting stoppt, sobald seine App das Mikrofon 20 Sekunden lang freigibt.",
         "saveFailed": "Speichern fehlgeschlagen: {{error}}"
+      },
+      "page": {
+        "title": "Meetings",
+        "settings": "Meeting-Einstellungen",
+        "newRecording": "Neue Aufnahme",
+        "cancel": "Abbrechen",
+        "notes": "Meeting-Notizen",
+        "last30Days": "Letzte 30 Tage",
+        "created": "Erstellt",
+        "filter": "Nach Thema filtern",
+        "clearFilter": "Suche und Filter zurücksetzen"
       }
     },
     "models": {

@@ -7,6 +7,9 @@ import {
   durationMinutes,
   filterMeetings,
   formatTurnTime,
+  groupMeetings,
+  participantList,
+  relativeAge,
 } from "./meetings";
 
 const meeting = (overrides: Partial<Meeting>): Meeting => ({
@@ -79,5 +82,46 @@ assert.equal(durationMinutes(91_000), 2);
 assert.equal(formatTurnTime(72_500), "00:01:12");
 assert.equal(formatTurnTime(3_725_000), "01:02:05");
 assert.equal(formatTurnTime(-1), "00:00:00");
+
+// Groups: the last 30 days, then one per month, newest first.
+const DAY = 86_400_000;
+const now = new Date(2026, 11, 5, 12).getTime();
+const at = (id: string, ms: number) => meeting({ id, started_at_ms: ms });
+const groups = groupMeetings(
+  [
+    at("oct-18", new Date(2026, 9, 18, 10).getTime()),
+    at("today", now - 1_000),
+    at("oct-20", new Date(2026, 9, 20, 10).getTime()),
+    at("two-weeks", now - 14 * DAY),
+    at("sep", new Date(2026, 8, 3, 10).getTime()),
+  ],
+  now,
+);
+assert.deepEqual(
+  groups.map((g) => [g.key, ids(g.meetings)]),
+  [
+    ["recent", ["today", "two-weeks"]],
+    ["2026-9", ["oct-20", "oct-18"]],
+    ["2026-8", ["sep"]],
+  ],
+);
+assert.deepEqual(groupMeetings([], now), []);
+
+assert.deepEqual(relativeAge(now - 30_000, now), { value: 0, unit: "minute" });
+assert.deepEqual(relativeAge(now - 3 * 3_600_000, now), {
+  value: 3,
+  unit: "hour",
+});
+assert.deepEqual(relativeAge(now - 2 * DAY, now), { value: 2, unit: "day" });
+assert.deepEqual(relativeAge(now - 15 * DAY, now), { value: 2, unit: "week" });
+// A clock that went backwards is "now", not the future.
+assert.deepEqual(relativeAge(now + 5_000, now), { value: 0, unit: "minute" });
+
+assert.deepEqual(participantList(" Anna, Ben;\nCem ,, "), [
+  "Anna",
+  "Ben",
+  "Cem",
+]);
+assert.deepEqual(participantList(""), []);
 
 console.log("meetings: all assertions passed");

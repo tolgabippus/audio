@@ -549,6 +549,17 @@
         "autoStop": "Stop when the call ends",
         "autoStopDescription": "A meeting started from the question stops once its app lets go of the microphone for 20 seconds.",
         "saveFailed": "Failed to save: {{error}}"
+      },
+      "page": {
+        "title": "Meetings",
+        "settings": "Meeting Settings",
+        "newRecording": "New Recording",
+        "cancel": "Cancel",
+        "notes": "Meeting notes",
+        "last30Days": "Last 30 days",
+        "created": "Created",
+        "filter": "Filter by topic",
+        "clearFilter": "Clear search and filter"
       }
     },
     "models": {

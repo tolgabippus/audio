@@ -187,6 +187,13 @@ Der Hook bekommt nicht den Shell-`PATH`, deshalb absolute Pfade verwenden. Er mu
 
 - Teams-Anruf: Frage nach 4 s, „Aufnehmen“ geklickt, nach dem Auflegen nach 20 s automatisch gestoppt. 12 s nach dem Stopp war die Live-Transkription fertig („Using the meeting's live transcription“), 15 s später die Zusammenfassung (Haiku). Ein echtes langes Meeting steht noch aus.
 
+### Neue Meeting-Seite und Kalender (2026-12-05, noch nicht vom Besitzer getestet)
+
+- **Seite im Notion-Stil:** `MeetingHeader` (Titel, ⚙︎, „Neue Aufnahme“ mit kurzem Formular, roter Balken während der Aufnahme), `UpcomingEvents`, `MeetingTable` (Spalten Titel, Teilnehmer, Erstellt, Thema; Gruppen „Letzte 30 Tage“ und Monate; Suche und Themenfilter in der Werkzeugleiste). Alle Einstellungen liegen in `MeetingOptions` hinter ⚙︎. Hilfsfunktionen `groupMeetings`, `relativeAge`, `participantList` in `meetings.ts`.
+- **Kalender:** `meeting/calendar.rs` über `objc2-event-kit` (neue Abhängigkeit, nur macOS, plus `block2`). Liest nur. Spike in `docs/spikes/calendar/`: Zugriff klappt. Der Besitzer hat iCloud- und Google-Kalender, die Termine sind aber vor allem Uni-Termine ohne Teilnehmer und ohne Meeting-Links.
+- Einstellungen in `meeting_settings`: `calendar_enabled` (aus, bis „Kalender verbinden“), `calendar_hidden` (JSON-Liste ausgeblendeter Kalender-IDs, neue Kalender sind sichtbar). `Info.plist`: `NSCalendarsFullAccessUsageDescription`.
+- Nutzung: `MeetingManager::with_calendar` füllt beim Start einen leeren Titel und leere Teilnehmer aus dem laufenden Termin (ab 10 Min. vor Beginn). Die Erkennungs-Frage zeigt den Terminnamen und nimmt ihn als Titel. „Anstehende Termine“ zeigt heute und morgen, höchstens 6, mit „Aufnehmen“ beim laufenden Termin.
+
 ### Ideen des Besitzers für später (Reihenfolge offen)
 
 - ~~Stufe 2~~ und ~~Meetings kategorisieren~~: umgesetzt, siehe oben.

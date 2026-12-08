@@ -1,6 +1,12 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Headphones, ShieldCheck, Volume2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Headphones,
+  Laptop,
+  ShieldCheck,
+  Volume2,
+} from "lucide-react";
 import type { Meeting, MeetingTopic } from "@/bindings";
 import { useOsType } from "@/hooks/useOsType";
 import { Button } from "../../ui/Button";
@@ -36,6 +42,9 @@ export const MeetingOptions: React.FC<MeetingOptionsProps> = ({
   const tips = [
     { icon: ShieldCheck, text: t("settings.meeting.consent") },
     { icon: Headphones, text: t("settings.meeting.headphones") },
+    ...(osType === "macos"
+      ? [{ icon: Laptop, text: t("settings.meeting.page.lidHint") }]
+      : []),
     ...(osType === "macos"
       ? [{ icon: Volume2, text: t("settings.meeting.permission") }]
       : []),

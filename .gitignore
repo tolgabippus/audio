@@ -45,3 +45,6 @@ result
 
 # Python bytecode (scripts/)
 __pycache__/
+
+# The signed Handy that runs day to day, copied here only after a build signed correctly.
+/local-app/

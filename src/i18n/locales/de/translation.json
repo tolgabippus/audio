@@ -559,7 +559,9 @@
         "last30Days": "Letzte 30 Tage",
         "created": "Erstellt",
         "filter": "Nach Thema filtern",
-        "clearFilter": "Suche und Filter zurücksetzen"
+        "clearFilter": "Suche und Filter zurücksetzen",
+        "microphoneLost": "Mikrofon ausgefallen – wird neu verbunden …",
+        "lidHint": "Deckel offen lassen: Ein zugeklapptes MacBook schläft, und bis es aufwacht, kann nichts aufnehmen."
       },
       "calendar": {
         "title": "Kalender",
@@ -1148,7 +1150,9 @@
     "meetingExportFailedTitle": "Meeting-Export fehlgeschlagen",
     "meetingExportFailed": "Das Meeting ist in Handy gespeichert, aber die Notiz konnte nicht in den Export-Ordner geschrieben werden. Prüfe, ob es den Ordner noch gibt.",
     "meetingSummaryFailedTitle": "Zusammenfassung fehlgeschlagen",
-    "meetingSummaryFailed": "Das Transkript ist gespeichert, aber Claude Code konnte es nicht zusammenfassen. Öffne das Meeting und versuche es erneut, oder prüfe Claude Code auf der Meeting-Seite."
+    "meetingSummaryFailed": "Das Transkript ist gespeichert, aber Claude Code konnte es nicht zusammenfassen. Öffne das Meeting und versuche es erneut, oder prüfe Claude Code auf der Meeting-Seite.",
+    "meetingMicrophoneLostTitle": "Meeting-Mikrofon ausgefallen",
+    "meetingMicrophoneLost": "Das Mikrofon hat während der Meeting-Aufnahme aufgehört, zum Beispiel weil der Deckel zugeklappt wurde. Handy verbindet es neu; bis dahin bleibt dieser Teil stumm."
   },
   "notices": {
     "errorOne": "{{n}} Fehler",

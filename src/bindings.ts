@@ -1702,7 +1702,11 @@ export type MeetingState = { recording: boolean;
 /**
  * Unix milliseconds; set while recording.
  */
-started_at_ms: number | null }
+started_at_ms: number | null; 
+/**
+ * The microphone stopped during the recording and is being reopened.
+ */
+microphone_lost: boolean }
 export type MeetingSummaryEvent = { id: string; status: MeetingSummaryStatus }
 /**
  * How a meeting's summary is coming along.
@@ -1756,7 +1760,11 @@ export type NoticeCode = "TranscriptionFailed" | "PasteFailed" | "NoMicrophone" 
 /**
  * Claude Code couldn't summarise a meeting.
  */
-"MeetingSummaryFailed"
+"MeetingSummaryFailed" | 
+/**
+ * The meeting microphone stopped mid-recording; Handy is reopening it.
+ */
+"MeetingMicrophoneLost"
 export type NoticeLevel = 
 /**
  * Nothing came out, or Handy can't do its job.

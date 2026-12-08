@@ -10,7 +10,11 @@ import {
 } from "@/bindings";
 import type { OSType } from "@/lib/utils/keyboard";
 
-const IDLE: MeetingState = { recording: false, started_at_ms: null };
+const IDLE: MeetingState = {
+  recording: false,
+  started_at_ms: null,
+  microphone_lost: false,
+};
 
 /** The backend's meeting state, kept current by its events. */
 export const useMeetingState = (): MeetingState => {

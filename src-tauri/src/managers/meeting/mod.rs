@@ -15,6 +15,7 @@ mod detect;
 mod export;
 mod live;
 mod mic_users;
+mod microphone;
 pub mod prompt;
 mod records;
 mod summary;
@@ -29,12 +30,13 @@ pub use records::{
 pub use transcript::Turn;
 
 use anyhow::{anyhow, Result};
-use handy_recorder::{AudioChunk, EndReason, Recorder, RecorderConfig, Sink};
+use handy_recorder::{Recorder, RecorderConfig};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
@@ -51,8 +53,9 @@ use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use detect::{Action, Detector};
 use export::{note_path, render_note, ExportLabels};
 use live::{check_complete, LiveTranscription};
+use microphone::{FailureHandler, MicrophoneCapture, MicrophoneEvent};
 use system_audio::{SystemAudioCapture, SystemAudioOutcome};
-use track::{mix_tracks, TrackWriter};
+use track::mix_tracks;
 use transcript::{drop_echo, format_transcript, merge_turns, SpeakerLabels};
 
 const MEETINGS_DIR: &str = "meetings";
@@ -74,14 +77,16 @@ pub struct MeetingState {
     pub recording: bool,
     /// Unix milliseconds; set while recording.
     pub started_at_ms: Option<i64>,
+    /// The microphone stopped during the recording and is being reopened.
+    pub microphone_lost: bool,
 }
 
 struct Active {
     id: String,
     dir: PathBuf,
     started_at_ms: i64,
-    /// Why the microphone isn't recording, when it isn't.
-    microphone: Result<Recorder<MicSink>, String>,
+    /// Why the microphone isn't recording, when it couldn't be opened.
+    microphone: Result<MicrophoneCapture, String>,
     /// `None` on site, where only the microphone records.
     system: Option<SystemAudioCapture>,
     live: LiveTranscription,
@@ -127,6 +132,8 @@ pub struct MeetingManager {
     /// them.
     live: Mutex<HashMap<String, PendingLive>>,
     detector: Mutex<Detector>,
+    /// The meeting microphone is lost and being reopened.
+    microphone_lost: AtomicBool,
     prompt: Mutex<Option<MeetingPrompt>>,
     /// Ids of the meetings being summarised.
     summarizing: Mutex<HashSet<String>>,
@@ -166,6 +173,7 @@ impl MeetingManager {
             summarizing: Mutex::new(HashSet::new()),
             live: Mutex::new(HashMap::new()),
             detector: Mutex::new(Detector::default()),
+            microphone_lost: AtomicBool::new(false),
             prompt: Mutex::new(None),
         })
     }
@@ -287,6 +295,7 @@ impl MeetingManager {
             Some(active) => MeetingState {
                 recording: true,
                 started_at_ms: Some(active.started_at_ms),
+                microphone_lost: self.microphone_lost.load(Ordering::Acquire),
             },
             None => MeetingState::default(),
         }
@@ -318,6 +327,7 @@ impl MeetingManager {
         } else {
             None
         };
+        self.microphone_lost.store(false, Ordering::Release);
         let microphone = self
             .open_microphone(&dir, started)
             .map_err(|e| e.to_string());
@@ -358,24 +368,65 @@ impl MeetingManager {
         Ok(self.state())
     }
 
-    fn open_microphone(&self, dir: &Path, started: Instant) -> Result<Recorder<MicSink>> {
-        let device = self
-            .app
-            .state::<Arc<AudioRecordingManager>>()
-            .selected_microphone_device();
-        let recorder = Recorder::open(RecorderConfig {
-            device,
-            ..RecorderConfig::speech()
-        })?;
-        let sink = MicSink {
-            track: TrackWriter::create(&dir.join(MIC_TRACK))?,
-            started,
-            error: None,
-        };
-        recorder
-            .start(sink)
-            .map_err(|e| anyhow!("Failed to start the microphone: {}", e.error))?;
-        Ok(recorder)
+    /// Opens the meeting microphone, kept recording until the meeting
+    /// stops: a loss is reported and the microphone reopened.
+    fn open_microphone(&self, dir: &Path, started: Instant) -> Result<MicrophoneCapture> {
+        let app = self.app.clone();
+        let opener = Box::new(move |handler: FailureHandler| {
+            let device = app
+                .state::<Arc<AudioRecordingManager>>()
+                .selected_microphone_device();
+            let open = |device: Option<String>, handler: FailureHandler| {
+                Recorder::open_with_failure_handler(
+                    RecorderConfig {
+                        device,
+                        ..RecorderConfig::speech()
+                    },
+                    handler,
+                )
+            };
+            match device {
+                // The chosen device may be gone (headphones put away); then
+                // the default one, rather than nothing.
+                Some(chosen) => {
+                    let shared = Arc::new(Mutex::new(Some(handler)));
+                    let relay = |shared: &Arc<Mutex<Option<FailureHandler>>>| -> FailureHandler {
+                        let shared = Arc::clone(shared);
+                        Box::new(move |error| {
+                            if let Some(handler) = lock_or_recover(&shared).take() {
+                                handler(error);
+                            }
+                        })
+                    };
+                    open(Some(chosen.clone()), relay(&shared))
+                        .or_else(|e| {
+                            warn!("The chosen microphone {chosen} didn't open ({e}); using the default one");
+                            open(None, relay(&shared))
+                        })
+                        .map_err(Into::into)
+                }
+                None => open(None, handler).map_err(Into::into),
+            }
+        });
+        let app = self.app.clone();
+        let events = Box::new(move |event: MicrophoneEvent| {
+            app.state::<Arc<MeetingManager>>().microphone_event(event);
+        });
+        MicrophoneCapture::start(&dir.join(MIC_TRACK), started, opener, events)
+    }
+
+    /// The meeting microphone was lost or came back.
+    fn microphone_event(&self, event: MicrophoneEvent) {
+        match event {
+            MicrophoneEvent::Lost(reason) => {
+                self.microphone_lost.store(true, Ordering::Release);
+                self.warn(NoticeCode::MeetingMicrophoneLost, reason);
+            }
+            MicrophoneEvent::Back => {
+                self.microphone_lost.store(false, Ordering::Release);
+            }
+        }
+        self.changed();
     }
 
     /// Stops recording and hands the meeting to History. Mixing a long
@@ -388,11 +439,21 @@ impl MeetingManager {
         self.changed();
         info!("Stopping meeting recording {}", active.id);
 
-        let microphone_problem = match &active.microphone {
-            Ok(recorder) => stop_microphone(recorder),
-            Err(problem) => Some(problem.clone()),
-        };
         let has_microphone = active.microphone.is_ok();
+        let microphone_problem = match active.microphone {
+            Ok(capture) => {
+                let outcome = capture.finish();
+                if outcome.outages > 0 {
+                    warn!(
+                        "The meeting microphone was lost {} time(s)",
+                        outcome.outages
+                    );
+                }
+                outcome.problem
+            }
+            Err(problem) => Some(problem),
+        };
+        self.microphone_lost.store(false, Ordering::Release);
         let system = active.system.map(SystemAudioCapture::finish);
         // Both tracks are closed: the live transcription reads their rest.
         active.live.recording_ended();
@@ -754,26 +815,6 @@ fn lock_or_recover<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Stops the meeting microphone and closes its track; what went wrong, if
-/// anything did.
-fn stop_microphone(recorder: &Recorder<MicSink>) -> Option<String> {
-    let stopped = match recorder.stop() {
-        Ok(stopped) => stopped,
-        Err(e) => return Some(format!("Failed to stop the microphone: {e}")),
-    };
-    let ended = match &stopped.end_reason {
-        EndReason::StopCalled => None,
-        EndReason::RecorderFailed(e) => Some(format!("The microphone stopped: {e}")),
-        EndReason::SinkPanicked(message) => Some(format!("The microphone crashed: {message}")),
-    };
-    let MicSink { track, error, .. } = stopped.sink;
-    let saved = track
-        .finalize()
-        .err()
-        .map(|e| format!("Failed to save the microphone: {e}"));
-    ended.or(error).or(saved)
-}
-
 /// Why the meeting has no system audio, if it doesn't.
 fn system_problem(outcome: &SystemAudioOutcome) -> Option<String> {
     if outcome.heard_sound {
@@ -1111,29 +1152,6 @@ impl ChunkControl for Share<'_> {
 
     fn progress(&self, done: usize, _total: usize) {
         self.inner.progress(self.before + done, self.total);
-    }
-}
-
-/// Writes the meeting microphone to its track.
-struct MicSink {
-    track: TrackWriter,
-    started: Instant,
-    /// The first write error; later audio is dropped.
-    error: Option<String>,
-}
-
-impl Sink for MicSink {
-    fn process_chunk(&mut self, chunk: AudioChunk<'_>) {
-        if self.error.is_some() {
-            return;
-        }
-        let real = &chunk.samples[..chunk.valid_frames * chunk.channels as usize];
-        let duration =
-            Duration::from_secs_f64(chunk.valid_frames as f64 / chunk.sample_rate as f64);
-        let offset = self.started.elapsed().saturating_sub(duration);
-        if let Err(e) = self.track.write(real, offset) {
-            self.error = Some(format!("Failed to save the microphone: {e}"));
-        }
     }
 }
 

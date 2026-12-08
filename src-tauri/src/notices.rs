@@ -57,6 +57,8 @@ pub enum NoticeCode {
     MeetingExportFailed,
     /// Claude Code couldn't summarise a meeting.
     MeetingSummaryFailed,
+    /// The meeting microphone stopped mid-recording; Handy is reopening it.
+    MeetingMicrophoneLost,
 }
 
 impl NoticeCode {
@@ -75,7 +77,8 @@ impl NoticeCode {
             | Self::MeetingNoSystemAudio
             | Self::MeetingNoMicrophone
             | Self::MeetingExportFailed
-            | Self::MeetingSummaryFailed => NoticeLevel::Warning,
+            | Self::MeetingSummaryFailed
+            | Self::MeetingMicrophoneLost => NoticeLevel::Warning,
         }
     }
 
@@ -96,6 +99,7 @@ impl NoticeCode {
             Self::MeetingNoMicrophone => &strings.meeting_no_microphone_title,
             Self::MeetingExportFailed => &strings.meeting_export_failed_title,
             Self::MeetingSummaryFailed => &strings.meeting_summary_failed_title,
+            Self::MeetingMicrophoneLost => &strings.meeting_microphone_lost_title,
         }
     }
 }

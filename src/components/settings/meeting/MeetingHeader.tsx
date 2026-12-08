@@ -7,6 +7,7 @@ import {
   type MeetingStartOptions,
   type MeetingTopic,
 } from "@/bindings";
+import { useOsType } from "@/hooks/useOsType";
 import { notify } from "@/stores/noticeStore";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
@@ -45,7 +46,8 @@ export const MeetingHeader: React.FC<MeetingHeaderProps> = ({
   onOpenSettings,
 }) => {
   const { t } = useTranslation();
-  const { recording, started_at_ms } = useMeetingState();
+  const { recording, started_at_ms, microphone_lost } = useMeetingState();
+  const osType = useOsType();
   const elapsed = useElapsed(started_at_ms);
   const [composing, setComposing] = useState(false);
   const [pending, setPending] = useState<"starting" | "stopping" | null>(null);
@@ -138,12 +140,18 @@ export const MeetingHeader: React.FC<MeetingHeaderProps> = ({
 
       {recording && (
         <div
-          className="flex items-center gap-3 rounded-lg border border-error/40 bg-error-wash px-4 py-2.5"
+          className={`flex items-center gap-3 rounded-lg border px-4 py-2.5 ${
+            microphone_lost
+              ? "border-warning bg-warning-wash"
+              : "border-error/40 bg-error-wash"
+          }`}
           aria-live="polite"
         >
           <Circle className="w-3 h-3 shrink-0 fill-error text-error animate-pulse" />
           <span className="flex-1 text-sm font-medium">
-            {t("settings.meeting.recording")}
+            {microphone_lost
+              ? t("settings.meeting.page.microphoneLost")
+              : t("settings.meeting.recording")}
           </span>
           <span className="font-mono tabular-nums text-sm text-ink-2">
             {formatElapsed(elapsed)}
@@ -187,6 +195,11 @@ export const MeetingHeader: React.FC<MeetingHeaderProps> = ({
               ? t("settings.meeting.kindOnlineHint")
               : t("settings.meeting.kindOnSiteHint")}
           </p>
+          {osType === "macos" && (
+            <p className="text-xs text-ink-3">
+              {t("settings.meeting.page.lidHint")}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button
               variant="ghost"

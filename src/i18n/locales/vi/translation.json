@@ -559,7 +559,9 @@
         "last30Days": "Last 30 days",
         "created": "Created",
         "filter": "Filter by topic",
-        "clearFilter": "Clear search and filter"
+        "clearFilter": "Clear search and filter",
+        "microphoneLost": "Microphone lost – reconnecting…",
+        "lidHint": "Keep the lid open: a closed MacBook sleeps, and nothing can record until it wakes."
       },
       "calendar": {
         "title": "Calendar",
@@ -1148,7 +1150,9 @@
     "meetingExportFailedTitle": "Meeting Export Failed",
     "meetingExportFailed": "The meeting is saved in Handy, but its note couldn't be written to the export folder. Check that the folder still exists.",
     "meetingSummaryFailedTitle": "Meeting Summary Failed",
-    "meetingSummaryFailed": "The transcript is saved, but Claude Code couldn't summarise it. Open the meeting to try again, or check Claude Code on the Meeting page."
+    "meetingSummaryFailed": "The transcript is saved, but Claude Code couldn't summarise it. Open the meeting to try again, or check Claude Code on the Meeting page.",
+    "meetingMicrophoneLostTitle": "Meeting Microphone Lost",
+    "meetingMicrophoneLost": "The microphone stopped during the meeting recording, for example because the lid was closed. Handy is reconnecting it; until then that part stays silent."
   },
   "notices": {
     "errorOne": "{{n}} lỗi",

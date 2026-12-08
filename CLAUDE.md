@@ -194,6 +194,20 @@ Der Hook bekommt nicht den Shell-`PATH`, deshalb absolute Pfade verwenden. Er mu
 - Einstellungen in `meeting_settings`: `calendar_enabled` (aus, bis „Kalender verbinden“), `calendar_hidden` (JSON-Liste ausgeblendeter Kalender-IDs, neue Kalender sind sichtbar). `Info.plist`: `NSCalendarsFullAccessUsageDescription`.
 - Nutzung: `MeetingManager::with_calendar` füllt beim Start einen leeren Titel und leere Teilnehmer aus dem laufenden Termin (ab 10 Min. vor Beginn). Die Erkennungs-Frage zeigt den Terminnamen und nimmt ihn als Titel. „Anstehende Termine“ zeigt heute und morgen, höchstens 6, mit „Aufnehmen“ beim laufenden Termin.
 
+### Verlorene Aufnahme am 2026-12-08 und die Folgen
+
+- Eine 2-Stunden-Aufnahme vor Ort ergab nur 4:40 Min.: Um 16:14 wurde der **Deckel zugeklappt** („Clamshell Sleep“ in `pmset -g log`), das Mikrofon fiel aus (`recorder failed … no audio callback for 5.0 s`), und Handy hat es nach dem Aufwachen **nicht neu geöffnet und nicht gewarnt**. macOS zeigte danach keine App mehr am Mikrofon (`log show`, `com.apple.controlcenter:sensor-indicators`), es gab also nirgends mehr Audio.
+- Außerdem lief an dem Tag eine **unsignierte** Handy-Version: Ein Build war beim Signieren gescheitert (`errSecInternalComponent`, Schlüsselbund gesperrt), nachdem er das laufende Bundle schon ersetzt hatte. Folge: erneute Mikrofon-Frage von macOS und „Handy was updated or moved“ beim Laden des Modells.
+- **Behoben:** `meeting/microphone.rs` (`MicrophoneCapture`) überwacht das Meeting-Mikrofon. Bei einem Ausfall öffnet es das Gerät immer wieder neu (1 s, verdoppelt bis 10 s, bei fehlendem Wunschgerät das Standardgerät), schreibt weiter in dieselbe Spur und meldet Ausfall und Rückkehr. Dazu die Notice `MeetingMicrophoneLost`, `MeetingState.microphone_lost` (der Balken wird gelb) und der Hinweis „Deckel offen lassen“. Tests mit dem `test-backend` von `handy-recorder`.
+- Zeiten laufen über `Instant`, das auf macOS im Ruhezustand stehen bleibt: Schlafphasen fehlen in der Spur, statt als Stille zu erscheinen.
+- **Bauen ab jetzt so,** dass nie eine unsignierte App läuft: erst bauen, Signatur prüfen, dann nach `local-app/Handy.app` kopieren (in `.gitignore`) und von dort starten:
+  ```bash
+  codesign --verify --strict src-tauri/target/release/bundle/macos/Handy.app \
+    && codesign -dvv src-tauri/target/release/bundle/macos/Handy.app 2>&1 | grep -q "Authority=Apple Development" \
+    && pkill -x handy; ditto src-tauri/target/release/bundle/macos/Handy.app local-app/Handy.app && open local-app/Handy.app
+  ```
+  Scheitert das Signieren mit `errSecInternalComponent`, muss der Besitzer den Schlüsselbund entsperren (`security unlock-keychain ~/Library/Keychains/login.keychain-db`).
+
 ### Ideen des Besitzers für später (Reihenfolge offen)
 
 - ~~Stufe 2~~ und ~~Meetings kategorisieren~~: umgesetzt, siehe oben.

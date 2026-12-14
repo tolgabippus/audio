@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { BookOpen, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { commands, type Meeting, type MeetingTopic } from "@/bindings";
 import { notify } from "@/stores/noticeStore";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
 import { SettingsGroup } from "../../ui/SettingsGroup";
+import { TopicContext } from "./TopicContext";
 
 interface TopicRowProps {
   topic: MeetingTopic;
@@ -18,6 +19,9 @@ const TopicRow: React.FC<TopicRowProps> = ({ topic, count, onChanged }) => {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(topic.name);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [showingContext, setShowingContext] = useState(false);
+  const hasContext =
+    topic.context_dir !== null || topic.context_notes.trim() !== "";
 
   const rename = async () => {
     const result = await commands.renameMeetingTopic(topic.id, name);
@@ -87,43 +91,63 @@ const TopicRow: React.FC<TopicRowProps> = ({ topic, count, onChanged }) => {
   }
 
   return (
-    <div className="px-4 py-2 flex items-center gap-2 text-sm">
-      <span className="flex-1 truncate">{topic.name}</span>
-      <span className="text-xs text-ink-3">
-        {t("settings.meeting.topics.count", { count })}
-      </span>
-      {confirmingDelete ? (
-        <>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setConfirmingDelete(false)}
-          >
-            {t("settings.meeting.topics.cancel")}
-          </Button>
-          <Button variant="danger" size="sm" onClick={remove}>
-            {t("settings.meeting.topics.confirmDelete")}
-          </Button>
-        </>
-      ) : (
-        <>
-          <Button
-            variant="ghost"
-            size="sm"
-            title={t("settings.meeting.topics.rename")}
-            onClick={() => setEditing(true)}
-          >
-            <Pencil className="w-4 h-4" />
-          </Button>
-          <Button
-            variant="danger-ghost"
-            size="sm"
-            title={t("settings.meeting.topics.delete")}
-            onClick={() => setConfirmingDelete(true)}
-          >
-            <Trash2 className="w-4 h-4" />
-          </Button>
-        </>
+    <div>
+      <div className="px-4 py-2 flex items-center gap-2 text-sm">
+        <span className="flex-1 truncate">{topic.name}</span>
+        <span className="text-xs text-ink-3">
+          {t("settings.meeting.topics.count", { count })}
+        </span>
+        {confirmingDelete ? (
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirmingDelete(false)}
+            >
+              {t("settings.meeting.topics.cancel")}
+            </Button>
+            <Button variant="danger" size="sm" onClick={remove}>
+              {t("settings.meeting.topics.confirmDelete")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              variant={hasContext ? "secondary" : "ghost"}
+              size="sm"
+              title={t("settings.meeting.topics.context.title")}
+              onClick={() => setShowingContext(!showingContext)}
+            >
+              <span className="flex items-center gap-1">
+                <BookOpen className="w-4 h-4" />
+                {t("settings.meeting.topics.context.button")}
+              </span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              title={t("settings.meeting.topics.rename")}
+              onClick={() => setEditing(true)}
+            >
+              <Pencil className="w-4 h-4" />
+            </Button>
+            <Button
+              variant="danger-ghost"
+              size="sm"
+              title={t("settings.meeting.topics.delete")}
+              onClick={() => setConfirmingDelete(true)}
+            >
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          </>
+        )}
+      </div>
+      {showingContext && (
+        <TopicContext
+          topic={topic}
+          onSaved={onChanged}
+          onClose={() => setShowingContext(false)}
+        />
       )}
     </div>
   );

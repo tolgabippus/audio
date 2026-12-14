@@ -116,6 +116,48 @@ pub fn rename_meeting_topic(
     text(meetings.records().rename_topic(id, &name))
 }
 
+/// Sets the folder the summary may read for the topic and what it should
+/// know about it; `None` and empty notes take them away.
+#[tauri::command]
+#[specta::specta]
+pub fn set_meeting_topic_context(
+    meetings: State<'_, Arc<MeetingManager>>,
+    id: i64,
+    dir: Option<String>,
+    notes: String,
+) -> Result<MeetingTopic, String> {
+    let dir = dir.map(PathBuf::from);
+    if let Some(dir) = &dir {
+        if !dir.is_dir() {
+            return Err(format!("{} is not a folder", dir.display()));
+        }
+    }
+    text(
+        meetings
+            .records()
+            .set_topic_context(id, dir.as_deref(), &notes),
+    )
+}
+
+/// The folder the topic's notes are exported to, made if it isn't there
+/// yet; `None` without an export folder.
+#[tauri::command]
+#[specta::specta]
+pub fn get_meeting_topic_export_folder(
+    meetings: State<'_, Arc<MeetingManager>>,
+    id: i64,
+) -> Result<Option<String>, String> {
+    let records = meetings.records();
+    let Some(dir) = text(records.export_dir())? else {
+        return Ok(None);
+    };
+    let topic = text(records.topic(id))?.ok_or_else(|| format!("Topic {id} not found"))?;
+    let folder = crate::managers::meeting::topic_export_folder(&dir, &topic.name);
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| format!("Failed to make {}: {e}", folder.display()))?;
+    Ok(Some(folder.to_string_lossy().into_owned()))
+}
+
 /// Deletes the topic. Its meetings stay, without a topic. Exported notes
 /// stay where they are until a meeting is exported again.
 #[tauri::command]

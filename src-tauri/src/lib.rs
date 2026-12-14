@@ -830,6 +830,8 @@ pub fn run(cli_args: CliArgs) {
             commands::meeting::list_meeting_topics,
             commands::meeting::create_meeting_topic,
             commands::meeting::rename_meeting_topic,
+            commands::meeting::set_meeting_topic_context,
+            commands::meeting::get_meeting_topic_export_folder,
             commands::meeting::delete_meeting_topic,
             commands::meeting::get_meeting_export_dir,
             commands::meeting::set_meeting_export_dir,

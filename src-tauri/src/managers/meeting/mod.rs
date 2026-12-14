@@ -23,6 +23,7 @@ mod system_audio;
 mod track;
 mod transcript;
 
+pub use export::topic_folder as topic_export_folder;
 pub use records::{
     Meeting, MeetingDetails, MeetingKind, MeetingRecords, MeetingStartOptions, MeetingTopic,
     SummaryModel,
@@ -244,22 +245,35 @@ impl MeetingManager {
         let claude = self.claude().ok_or_else(|| {
             anyhow!("Claude Code wasn't found. Install it, or choose it on the Meeting page.")
         })?;
-        let topic = self.records.topic_name(meeting.topic_id)?;
+        let topic = match meeting.topic_id {
+            Some(id) => self.records.topic(id)?,
+            None => None,
+        };
+        let background = topic.as_ref().map(|t| t.context_notes.as_str());
+        let folder = topic.as_ref().and_then(context_folder);
         let strings = crate::tray_i18n::get_tray_translations(Some(
             crate::settings::get_settings(&self.app).app_language,
         ));
-        let prompt = summary::system_prompt(&summary::SummaryWords {
-            language: &strings.meeting_summary_language,
-            action_items: &strings.meeting_action_items,
-            you: &strings.meeting_speaker_you,
-            others: &strings.meeting_speaker_others,
-        });
+        let prompt = summary::system_prompt(
+            &summary::SummaryWords {
+                language: &strings.meeting_summary_language,
+                action_items: &strings.meeting_action_items,
+                you: &strings.meeting_speaker_you,
+                others: &strings.meeting_speaker_others,
+            },
+            folder.is_some(),
+        );
         let model = self.records.summary_model()?;
         let text = summary::summarize(
             &claude,
             model,
             &prompt,
-            &summary::meeting_input(&meeting, topic.as_deref()),
+            &summary::meeting_input(
+                &meeting,
+                topic.as_ref().map(|t| t.name.as_str()),
+                background.unwrap_or_default(),
+            ),
+            folder.as_deref(),
         )?;
         self.records.set_summary(id, &text)?;
         export_quietly(&self.app, &meeting.file_name);
@@ -1076,6 +1090,22 @@ pub fn check_claude(claude: &Path, model: SummaryModel) -> Result<()> {
 /// Summarises the meeting just transcribed as `file_name`, if summaries are
 /// on and Claude Code is there. Without Claude Code it stays quiet: the user
 /// never set summaries up.
+/// The topic's folder, if it still is one: a folder moved or deleted since
+/// leaves the summary without it rather than failing it.
+fn context_folder(topic: &MeetingTopic) -> Option<PathBuf> {
+    let dir = PathBuf::from(topic.context_dir.as_deref()?);
+    if dir.is_dir() {
+        Some(dir)
+    } else {
+        warn!(
+            "The folder of topic '{}' is gone, so the summary goes without it: {}",
+            topic.name,
+            dir.display()
+        );
+        None
+    }
+}
+
 pub fn summarize_after_transcription(app: &AppHandle, file_name: &str) {
     if !file_name.starts_with(RECORDING_PREFIX) {
         return;

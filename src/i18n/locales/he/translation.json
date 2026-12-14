@@ -470,7 +470,22 @@
         "rename": "Rename",
         "delete": "Delete",
         "newPlaceholder": "New topic",
-        "add": "Add"
+        "add": "Add",
+        "context": {
+          "title": "What the summary knows about this topic",
+          "button": "Context",
+          "description": "The AI summary reads this to understand meetings on this topic: to spell names and terms right and to tick off earlier action items. The transcript itself stays as it is.",
+          "folder": "Folder Claude may read",
+          "noFolder": "No folder",
+          "choose": "Choose folder",
+          "useExportFolder": "Use this topic's export folder",
+          "noExportFolder": "Set an export folder first, in the section below.",
+          "removeFolder": "Remove",
+          "notes": "Background",
+          "notesPlaceholder": "Who takes part, what it is about, names and terms that are easy to mishear",
+          "privacy": "Claude may only read in this folder, and can't change anything. What it reads goes to Anthropic, like the transcript. With a folder, a summary takes a minute or more.",
+          "saveFailed": "Failed to save the topic's context: {{error}}"
+        }
       },
       "detail": {
         "back": "All meetings",

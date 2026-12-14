@@ -14,7 +14,9 @@ use std::path::{Path, PathBuf};
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS meeting_topics (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE COLLATE NOCASE
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        context_dir TEXT,
+        context_notes TEXT NOT NULL DEFAULT ''
     );
     CREATE TABLE IF NOT EXISTS meetings (
         id TEXT PRIMARY KEY,
@@ -115,6 +117,22 @@ impl MeetingKind {
 pub struct MeetingTopic {
     pub id: i64,
     pub name: String,
+    /// A folder the summary may read for this topic's background, such as
+    /// its notes in Obsidian or its slides.
+    pub context_dir: Option<String>,
+    /// What the summary should know about this topic: who is who, terms.
+    pub context_notes: String,
+}
+
+impl MeetingTopic {
+    fn new(id: i64, name: String) -> Self {
+        Self {
+            id,
+            name,
+            context_dir: None,
+            context_notes: String::new(),
+        }
+    }
 }
 
 /// A meeting as the Meeting page lists it.
@@ -173,18 +191,15 @@ impl MeetingRecords {
     fn connection(&self) -> Result<Connection> {
         let conn = Connection::open(&self.db_path)?;
         conn.execute_batch(SCHEMA)?;
-        // Meetings tables from before summaries.
-        let has_summary: bool = conn.query_row(
-            "SELECT COUNT(*) > 0 FROM pragma_table_info('meetings') WHERE name = 'summary'",
-            [],
-            |row| row.get(0),
+        // Tables from before summaries and topic context.
+        add_missing_column(&conn, "meetings", "summary", "TEXT NOT NULL DEFAULT ''")?;
+        add_missing_column(&conn, "meeting_topics", "context_dir", "TEXT")?;
+        add_missing_column(
+            &conn,
+            "meeting_topics",
+            "context_notes",
+            "TEXT NOT NULL DEFAULT ''",
         )?;
-        if !has_summary {
-            conn.execute(
-                "ALTER TABLE meetings ADD COLUMN summary TEXT NOT NULL DEFAULT ''",
-                [],
-            )?;
-        }
         Ok(conn)
     }
 
@@ -432,16 +447,13 @@ impl MeetingRecords {
         let conn = self.connection()?;
         conn.execute("INSERT INTO meeting_topics (name) VALUES (?1)", [&name])
             .map_err(|e| duplicate_or(e, &name))?;
-        Ok(MeetingTopic {
-            id: conn.last_insert_rowid(),
-            name,
-        })
+        Ok(MeetingTopic::new(conn.last_insert_rowid(), name))
     }
 
     pub fn rename_topic(&self, id: i64, name: &str) -> Result<MeetingTopic> {
         let name = topic_name(name)?;
-        let changed = self
-            .connection()?
+        let conn = self.connection()?;
+        let changed = conn
             .execute(
                 "UPDATE meeting_topics SET name = ?1 WHERE id = ?2",
                 params![&name, id],
@@ -450,7 +462,34 @@ impl MeetingRecords {
         if changed == 0 {
             return Err(anyhow!("Topic {id} not found"));
         }
-        Ok(MeetingTopic { id, name })
+        topic_with(&conn, id)?.ok_or_else(|| anyhow!("Topic {id} not found"))
+    }
+
+    pub fn topic(&self, id: i64) -> Result<Option<MeetingTopic>> {
+        topic_with(&self.connection()?, id)
+    }
+
+    /// Sets what the summary reads about the topic; no folder and no notes
+    /// leave the summary as it is without them.
+    pub fn set_topic_context(
+        &self,
+        id: i64,
+        dir: Option<&Path>,
+        notes: &str,
+    ) -> Result<MeetingTopic> {
+        let conn = self.connection()?;
+        let changed = conn.execute(
+            "UPDATE meeting_topics SET context_dir = ?1, context_notes = ?2 WHERE id = ?3",
+            params![
+                dir.map(|d| d.to_string_lossy().into_owned()),
+                notes.trim(),
+                id
+            ],
+        )?;
+        if changed == 0 {
+            return Err(anyhow!("Topic {id} not found"));
+        }
+        topic_with(&conn, id)?.ok_or_else(|| anyhow!("Topic {id} not found"))
     }
 
     /// Deletes the topic; its meetings keep everything else.
@@ -569,18 +608,51 @@ fn get_with(conn: &Connection, id: &str) -> Result<Option<Meeting>> {
         .optional()?)
 }
 
+const TOPIC_COLUMNS: &str = "id, name, context_dir, context_notes";
+
 fn topics_with(conn: &Connection) -> Result<Vec<MeetingTopic>> {
-    let mut stmt =
-        conn.prepare("SELECT id, name FROM meeting_topics ORDER BY name COLLATE NOCASE")?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {TOPIC_COLUMNS} FROM meeting_topics ORDER BY name COLLATE NOCASE"
+    ))?;
     let topics = stmt
-        .query_map([], |row| {
-            Ok(MeetingTopic {
-                id: row.get(0)?,
-                name: row.get(1)?,
-            })
-        })?
+        .query_map([], map_topic)?
         .collect::<rusqlite::Result<_>>()?;
     Ok(topics)
+}
+
+fn topic_with(conn: &Connection, id: i64) -> Result<Option<MeetingTopic>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {TOPIC_COLUMNS} FROM meeting_topics WHERE id = ?1"),
+            [id],
+            map_topic,
+        )
+        .optional()?)
+}
+
+fn map_topic(row: &rusqlite::Row<'_>) -> rusqlite::Result<MeetingTopic> {
+    Ok(MeetingTopic {
+        id: row.get("id")?,
+        name: row.get("name")?,
+        context_dir: row.get("context_dir")?,
+        context_notes: row.get("context_notes")?,
+    })
+}
+
+/// Adds a column a table made by an older version of the fork lacks.
+fn add_missing_column(conn: &Connection, table: &str, column: &str, kind: &str) -> Result<()> {
+    let exists: bool = conn.query_row(
+        &format!("SELECT COUNT(*) > 0 FROM pragma_table_info('{table}') WHERE name = ?1"),
+        [column],
+        |row| row.get(0),
+    )?;
+    if !exists {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"),
+            [],
+        )?;
+    }
+    Ok(())
 }
 
 fn setting_with(conn: &Connection, key: &str) -> Result<Option<String>> {
@@ -801,6 +873,50 @@ mod tests {
             "## Aufgaben\n- [ ] Angebot"
         );
         assert!(records.set_summary("8", "x").is_err());
+    }
+
+    #[test]
+    fn a_topic_keeps_its_context_through_a_rename() {
+        let (dir, records) = records();
+        let topic = records.create_topic("Seminar").unwrap();
+        assert_eq!(topic.context_dir, None);
+        assert_eq!(topic.context_notes, "");
+
+        let set = records
+            .set_topic_context(topic.id, Some(dir.path()), "  Prof. Weber leitet  ")
+            .unwrap();
+        assert_eq!(
+            set.context_dir.as_deref(),
+            Some(dir.path().to_string_lossy().as_ref())
+        );
+        assert_eq!(set.context_notes, "Prof. Weber leitet");
+
+        let renamed = records.rename_topic(topic.id, "Seminar KI").unwrap();
+        assert_eq!(renamed.context_notes, "Prof. Weber leitet");
+        assert_eq!(records.topic(topic.id).unwrap(), Some(renamed));
+
+        let cleared = records.set_topic_context(topic.id, None, "").unwrap();
+        assert_eq!(cleared.context_dir, None);
+        assert!(records.set_topic_context(99, None, "").is_err());
+    }
+
+    #[test]
+    fn a_topics_table_from_before_context_gains_the_columns() {
+        let (dir, records) = records();
+        let old = dir.path().join("old.db");
+        Connection::open(&old)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE meeting_topics (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                     name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+                 INSERT INTO meeting_topics (name) VALUES ('Alt');",
+            )
+            .unwrap();
+        drop(records);
+        let records = MeetingRecords::new(old);
+
+        let topics = records.topics().unwrap();
+        assert_eq!(topics, vec![MeetingTopic::new(1, "Alt".to_string())]);
     }
 
     #[test]

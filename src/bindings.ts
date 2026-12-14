@@ -1098,6 +1098,30 @@ async renameMeetingTopic(id: number, name: string) : Promise<Result<MeetingTopic
 }
 },
 /**
+ * Sets the folder the summary may read for the topic and what it should
+ * know about it; `None` and empty notes take them away.
+ */
+async setMeetingTopicContext(id: number, dir: string | null, notes: string) : Promise<Result<MeetingTopic, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_meeting_topic_context", { id, dir, notes }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The folder the topic's notes are exported to, made if it isn't there
+ * yet; `None` without an export folder.
+ */
+async getMeetingTopicExportFolder(id: number) : Promise<Result<string | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_meeting_topic_export_folder", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Deletes the topic. Its meetings stay, without a topic. Exported notes
  * stay where they are until a meeting is exported again.
  */
@@ -1716,7 +1740,16 @@ export type MeetingSummaryStatus = { state: "running" } |
  * The meeting has its new summary.
  */
 { state: "finished" } | { state: "failed"; error: string }
-export type MeetingTopic = { id: number; name: string }
+export type MeetingTopic = { id: number; name: string; 
+/**
+ * A folder the summary may read for this topic's background, such as
+ * its notes in Obsidian or its slides.
+ */
+context_dir: string | null; 
+/**
+ * What the summary should know about this topic: who is who, terms.
+ */
+context_notes: string }
 export type ModelInfo = { id: string; name: string; description: string; filename: string; source: ModelSource; size_mb: number; is_downloaded: boolean; is_downloading: boolean; partial_size: number; accuracy_score: number; speed_score: number; supports_translation: boolean; is_recommended: boolean; supported_languages: string[]; supports_language_selection: boolean; is_custom: boolean; supports_streaming: boolean; supports_language_detection: boolean }
 export type ModelLoadStatus = { is_loaded: boolean; current_model: string | null }
 /**

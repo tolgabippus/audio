@@ -470,7 +470,22 @@
         "rename": "Umbenennen",
         "delete": "Löschen",
         "newPlaceholder": "Neues Thema",
-        "add": "Hinzufügen"
+        "add": "Hinzufügen",
+        "context": {
+          "title": "Was die Zusammenfassung über dieses Thema weiß",
+          "button": "Kontext",
+          "description": "Die KI-Zusammenfassung liest das, um Meetings zu diesem Thema zu verstehen: um Namen und Fachbegriffe richtig zu schreiben und Aufgaben vom letzten Mal abzuhaken. Das Transkript selbst bleibt, wie es ist.",
+          "folder": "Ordner, den Claude lesen darf",
+          "noFolder": "Kein Ordner",
+          "choose": "Ordner wählen",
+          "useExportFolder": "Export-Ordner des Themas nehmen",
+          "noExportFolder": "Lege zuerst unten einen Export-Ordner fest.",
+          "removeFolder": "Entfernen",
+          "notes": "Hintergrund",
+          "notesPlaceholder": "Wer dabei ist, worum es geht, Namen und Begriffe, die leicht falsch verstanden werden",
+          "privacy": "Claude darf nur in diesem Ordner lesen und nichts ändern. Was es liest, geht an Anthropic, wie das Transkript. Mit Ordner dauert eine Zusammenfassung eine Minute oder länger.",
+          "saveFailed": "Der Kontext des Themas konnte nicht gespeichert werden: {{error}}"
+        }
       },
       "detail": {
         "back": "Alle Meetings",

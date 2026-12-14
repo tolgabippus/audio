@@ -46,12 +46,17 @@ pub fn note_path(
     topic: Option<&str>,
     labels: &ExportLabels,
 ) -> PathBuf {
-    let folder = safe_name(topic.unwrap_or(labels.no_topic));
+    let folder = topic_folder(dir, topic.unwrap_or(labels.no_topic));
     let started = local_start(meeting)
         .map(|t| t.format("%Y-%m-%d %H-%M").to_string())
         .unwrap_or_else(|| meeting.id.clone());
     let name = safe_name(&format!("{started} {}", display_title(meeting, labels)));
-    dir.join(folder).join(format!("{name}.md"))
+    folder.join(format!("{name}.md"))
+}
+
+/// The folder in `dir` a topic's notes go to.
+pub fn topic_folder(dir: &Path, topic: &str) -> PathBuf {
+    dir.join(safe_name(topic))
 }
 
 /// A name every file system accepts: no separators or reserved characters,
